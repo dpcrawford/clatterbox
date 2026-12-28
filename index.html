@@ -42,6 +42,7 @@ fieldset input:focus-visible+span{outline:3px solid var(--gold);outline-offset:2
 #best,.soft,#overSay{color:var(--soft);margin-bottom:14px}#best:empty{display:none}
 .main{background:var(--hot);color:#fff;font-weight:650;height:48px;padding:0 22px}
 form .main{width:100%}
+.check[hidden]{display:none}.wide{width:100%;height:44px;margin-top:14px;background:var(--well)}.wide[hidden]{display:none}
 .pair{display:flex;gap:8px;margin-top:18px}.pair button{flex:1;height:48px;font-weight:650}.pair button:not(.main){background:var(--well)}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:8px 4px;text-align:right;font-weight:500}th{text-align:left}tr+tr>*{border-top:1px solid var(--line)}
@@ -144,6 +145,7 @@ body.calm #bay::before,body.calm #bay .sky,body.calm #bay .shore{transition:none
 <dialog id="over" aria-labelledby="ot">
   <div class="top"><h2 id="ot"></h2><button class="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <p id="overSay"></p><div class="sheet"></div>
+  <button id="copy" class="wide" hidden>Copy result</button>
   <div class="pair"><button id="again" class="main">Play again</button><button id="change">Change game</button></div>
 </dialog>
 <dialog id="card" aria-labelledby="ct">
@@ -155,9 +157,9 @@ body.calm #bay::before,body.calm #bay .sky,body.calm #bay .shore{transition:none
   <div class="top"><h2 id="ht">How to play</h2><button class="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <p>Roll the dice and flip down tiles that add up to the roll. Keep going until nothing fits. The tiles still standing are your score, and the lowest score wins.</p>
   <dl>
-    <dt>Roll</dt><dd>Press on the box to scoop up the dice, shake them, and let go with a flick. Or press Roll.</dd>
+    <dt>Roll</dt><dd>Press on the box to scoop up the dice, shake them, and let go with a flick. Or press Roll. Hold Roll down to keep shaking, and let go to throw. A harder flick throws harder.</dd>
     <dt>Flip</dt><dd>Tap tiles that add up to the roll: for an 8 you could flip 8, or 3 and 5, or 1, 2 and 5. Tap a tile again to change your mind, then press Flip.</dd>
-    <dt>Hint</dt><dd>Lights up every tile that can still be part of the total.</dd>
+    <dt>Hint</dt><dd>Lights up every tile that can still be part of the total. When you may roll one die, it also shows your chance of having a move with one or two.</dd>
     <dt>One die</dt><dd>Once 7, 8, 9 and anything higher are all down, you may roll one die instead of two.</dd>
     <dt>Shut the box</dt><dd>Flip every tile and you score 0. With 9 tiles, perfect play does it about one time in ten. With 12 it is about one in two hundred.</dd>
     <dt>Leaning dice</dt><dd>If a die ends up tilted or on top of the other, the roll does not count and the dice are thrown again.</dd>
@@ -165,10 +167,11 @@ body.calm #bay::before,body.calm #bay .sky,body.calm #bay .shore{transition:none
     <dt>Opponents</dt><dd id="cast"></dd>
     <dt>Daily box</dt><dd>One box a day, with the same rolls for everyone on that date. These rolls are set in advance: the throw is real, but the numbers are placed on the dice so that the planned ones land. Your first try is the one that counts. Each turn has two planned dice. If you roll one die you get the cream one, and the red one is skipped, so your next turn is the same as everyone else’s.</dd>
     <dt>Ordinary rolls</dt><dd>In every other game nothing is planned. The dice tumble as real objects and whatever lands is your roll.</dd>
-    <dt>Keys</dt><dd>Enter rolls and flips. 1 to 9 choose tiles, and 0, - and = are tiles 10, 11 and 12. Or move with the left and right arrows and choose with Space. Backspace clears your choice. O one or two dice, H hint, S scores, M sound.</dd>
+    <dt>Keys</dt><dd>Enter rolls and flips. Hold it to keep shaking. 1 to 9 choose tiles, and 0, - and = are tiles 10, 11 and 12. Or move with the left and right arrows and choose with Space. Backspace clears your choice. O one or two dice, H hint, S scores, M sound.</dd>
     <dt>A rumour</dt><dd>“A shut box is not always an empty one. Lift the lid.”</dd>
   </dl>
   <label class="check"><input type="checkbox" id="quick"><span>Flip as soon as the total matches, without pressing Flip</span></label>
+  <label class="check"><input type="checkbox" id="buzz"><span>Vibrate when dice and tiles hit</span></label>
   <label class="check"><input type="checkbox" id="calm"><span>Reduce motion</span></label>
   <p id="credit">Made by MojoNexus and Claude. Free to use, change and share under the MIT License.</p>
   <details><summary>Clatterbox licence (MIT)</summary><pre>MIT License
@@ -430,7 +433,7 @@ THE SOFTWARE.
 // Units are centimetres. The felt is y = 0; +z is towards the player; the tiles stand on a step at the back.
 function makeCore(R) {
 'use strict'
-const W = 24.6, FRONT = 10, RAIL = -4.4, BACK = -10.8, WALL = 2.7, STEP = 1.5, THICK = 1.3, HALF = 1.1, ROUND = .2, G = 700, DT = 1 / 240, KEEP = 2
+const W = 24.6, FRONT = 10, RAIL = -4.4, BACK = -10.8, WALL = 2.7, STEP = 1.5, THICK = 1.3, HALF = 1.1, ROUND = .2, G = 981, DT = 1 / 240, KEEP = 2
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, k) => a + (b - a) * k
 const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
 // the randomness of ordinary throws comes from the browser's own strong source
@@ -460,26 +463,27 @@ function release(hand, n, rand = chance) {
   const r = k => (rand() - .5) * 2 * k
   let vx = hand.vx, vz = hand.vz, v = Math.hypot(vx, vz)
   if (v < 1) { vx = r(1); vz = -1; v = Math.hypot(vx, vz) }
-  const go = clamp(v, 48, 125); vx *= go / v; vz *= go / v
+  const go = clamp(v, 38, 125); vx *= go / v; vz *= go / v
   const x = clamp(hand.x, -W / 2 + 3.9, W / 2 - 3.9), z = clamp(hand.z, RAIL + 3.9, FRONT - 3.9), a = rand() * Math.PI * 2, out = []
   for (let i = 0; i < n; i++) {
     const s = n < 2 ? 0 : i ? -HOLD : HOLD, h = hand.dice?.[i], k = 1 + r(.1), w = h?.w || { x: r(6), y: r(6), z: r(6) }
     // a thrown die turns over about as fast as it travels, plus whatever the hand gave it
-    out.push({ p: h ? h.p : { x: x + Math.cos(a) * s, y: HIGH, z: z + Math.sin(a) * s }, q: h ? h.q : anyTurn(rand), v: { x: vx * k + r(5), y: r(8), z: vz * k + r(5) }, w: { x: vz * .35 + w.x * .5 + r(3), y: w.y * .5 + r(3), z: -vx * .35 + w.z * .5 + r(3) } })
+    out.push({ p: h ? h.p : { x: x + Math.cos(a) * s, y: HIGH, z: z + Math.sin(a) * s }, q: h ? h.q : anyTurn(rand), v: { x: vx * k + r(5), y: 6 + go * .16 + r(8), z: vz * k + r(5) }, w: { x: vz * .35 + w.x * .8 + r(3), y: w.y * .8 + r(3), z: -vx * .35 + w.z * .8 + r(3) } })
   }
   return out
 }
 // Run a throw to the end and write down everything that happens. The game then plays this back.
 function simulate(starts, tune = {}) {
-  const P = { felt: .6, bounce: .5, wood: .65, slip: .03, ...tune }, world = new R.World({ x: 0, y: -G, z: 0 }); world.timestep = DT; world.queryPipeline.update = () => {} // no ray casts are used, and skipping this is far cheaper
+  const P = { felt: .6, bounce: .55, wood: .65, slip: .03, plastic: .2, ...tune }, world = new R.World({ x: 0, y: -G, z: 0 }); world.timestep = DT; world.queryPipeline.update = () => {} // no ray casts are used, and skipping this is far cheaper
   const kind = new Map(), Min = R.CoefficientCombineRule.Min, Avg = R.CoefficientCombineRule.Average
-  const plane = (name, nx, ny, nz, x, y, z, f, b) => { const c = world.createCollider(new R.ColliderDesc(new R.HalfSpace({ x: nx, y: ny, z: nz })).setTranslation(x, y, z).setFriction(f).setRestitution(b).setFrictionCombineRule(Min).setRestitutionCombineRule(Min)); kind.set(c.handle, name) }
+  const Max = R.CoefficientCombineRule.Max // the felt grips; the wood and the other die are slippery
+  const plane = (name, nx, ny, nz, x, y, z, f, b) => { const c = world.createCollider(new R.ColliderDesc(new R.HalfSpace({ x: nx, y: ny, z: nz })).setTranslation(x, y, z).setFriction(f).setRestitution(b).setFrictionCombineRule(name === 'felt' ? Max : Min).setRestitutionCombineRule(Min)); kind.set(c.handle, name) }
   // endless planes on every side, so nothing can ever get out; the sides are slippery, so a die seldom rests against one
   plane('felt', 0, 1, 0, 0, 0, 0, P.felt, P.bounce); plane('wood', 0, 0, 1, 0, 0, RAIL, P.slip, P.wood); plane('wood', 0, 0, -1, 0, 0, FRONT, P.slip, P.wood)
   plane('wood', 1, 0, 0, -W / 2, 0, 0, P.slip, P.wood); plane('wood', -1, 0, 0, W / 2, 0, 0, P.slip, P.wood); plane('air', 0, -1, 0, 0, 9, 0, 0, 0)
   const dice = starts.map(s => {
     const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(s.p.x, s.p.y, s.p.z).setRotation(s.q).setLinvel(s.v.x, s.v.y, s.v.z).setAngvel(s.w).setCcdEnabled(true).setAngularDamping(.1).setLinearDamping(.05))
-    const c = world.createCollider(R.ColliderDesc.roundCuboid(HALF - ROUND, HALF - ROUND, HALF - ROUND, ROUND).setDensity(1).setFriction(P.felt).setRestitution(.5).setFrictionCombineRule(Avg).setRestitutionCombineRule(Avg), b)
+    const c = world.createCollider(R.ColliderDesc.roundCuboid(HALF - ROUND, HALF - ROUND, HALF - ROUND, ROUND).setDensity(1).setFriction(P.plastic).setRestitution(.6).setFrictionCombineRule(Avg).setRestitutionCombineRule(Avg), b)
     kind.set(c.handle, 'dice'); return { b, c, v: s.v, heard: -1 }
   })
   const frames = dice.map(() => []), hits = []; let quiet = 0, step = 0, high = 0
@@ -494,8 +498,8 @@ function simulate(starts, tune = {}) {
         d.heard = step; let what = p.y < HALF * 1.8 ? 'felt' : 'wood'
         if (Math.hypot(v.x - d.v.x, v.z - d.v.z) > jump * .7) what = 'wood'
         if (dice.length > 1) { const o = dice[1 - i].b.translation(); if (Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z) < HALF * 3.3 && Math.hypot(v.x - d.v.x, v.z - d.v.z) > jump * .5) what = 'dice' }
-        if (what === 'wood' && p.y - HALF > WALL) high++
-        hits.push({ t: step * DT, what, force: jump })
+        if (what === 'wood' && p.y - HALF > WALL && p.z > RAIL + 2) high++
+        hits.push({ t: step * DT, what, force: jump, x: p.x, y: p.y, z: p.z })
       }
       d.v = v; if (Math.hypot(v.x, v.y, v.z) > .5 || Math.hypot(w.x, w.y, w.z) > .5) moving = true
     }
@@ -866,7 +870,7 @@ return { light, room, table, box, tiles, dice, glow, TALL, DEEP }
 <script>// Sound: every noise is made here from scratch. Wood is a few quickly fading tones plus a click; the fire is filtered hiss with snaps.
 function makeSound() {
 'use strict'
-let ctx, out, hiss, fire, on = true, last = 0, many = 0, snap = 1
+let ctx, out, bus, hiss, fire, on = true, last = 0, many = 0, snap = 1
 function start() {
   if (ctx) { if (ctx.state === 'suspended' && !document.hidden) ctx.resume(); return }
   const A = window.AudioContext || window.webkitAudioContext; if (!A) return
@@ -875,24 +879,25 @@ function start() {
   hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
   const s = ctx.createBufferSource(), low = ctx.createBiquadFilter(), g = ctx.createGain(), lfo = ctx.createOscillator(), dep = ctx.createGain(); s.buffer = hiss; s.loop = true; low.type = 'lowpass'; low.frequency.value = 210; g.gain.value = .1; lfo.frequency.value = .37; dep.gain.value = .03; lfo.connect(dep); dep.connect(g.gain); lfo.start(); s.connect(low); low.connect(g); g.connect(out); s.start(); fire = g
 }
+// play the sounds made in f from where they happen: x is centimetres from the middle of the box
+function from(x, f) { if (!ctx.createStereoPanner) return f(); const p = ctx.createStereoPanner(); p.pan.value = Math.max(-.7, Math.min(.7, x / 15)); p.connect(out); bus = p; try { f() } finally { bus = null; setTimeout(() => p.disconnect(), 900) } }
 const now = () => ctx.currentTime, live = () => ctx && on && ctx.state === 'running'
 const crowded = () => { const t = now(); many = t - last > .06 ? 0 : many + 1; last = t; return many > 7 }
-function tone(f, v, long, type = 'sine', at = 0) { const t = now() + at, o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .0015); g.gain.exponentialRampToValueAtTime(.0003, t + long); o.connect(g); g.connect(out); o.start(t); o.stop(t + long + .02) }
-function puff(f, v, long, q = .8, type = 'bandpass', at = 0) { const t = now() + at, s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = hiss; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0003, t + long); s.connect(b); b.connect(g); g.connect(out); s.start(t, Math.random() * 1.5, long + .02) }
+function tone(f, v, long, type = 'sine', at = 0) { const t = now() + at, o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .0015); g.gain.exponentialRampToValueAtTime(.0003, t + long); o.connect(g); g.connect(bus || out); o.start(t); o.stop(t + long + .02) }
+function puff(f, v, long, q = .8, type = 'bandpass', at = 0) { const t = now() + at, s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = hiss; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0003, t + long); s.connect(b); b.connect(g); g.connect(bus || out); s.start(t, Math.random() * 1.5, long + .02) }
 function wood(f, v, long, click = .5) { f *= .96 + Math.random() * .08; for (const [k, a, d] of [[1, 1, 1], [2.43, .5, .6], [4.2, .22, .35]]) tone(f * k, v * a * .5, long * d); puff(f * 3, v * click, .025) }
 return {
   start, set on(v) { on = v; if (ctx) out.gain.setTargetAtTime(v ? .8 : 0, now(), .02) }, get on() { return on }, get state() { return ctx?.state },
   sleep(v) { if (ctx) v ? ctx.suspend() : ctx.resume() },
   burn(dt) { if (!live()) return; snap -= dt; if (snap < 0) { snap = .25 + Math.random() * Math.random() * 3.2; const v = .02 + Math.random() * .05; puff(1200 + Math.random() * 3200, v, .012 + Math.random() * .03, 2); if (Math.random() < .25) puff(420, v * 1.4, .07, 1) } },
-  rattle(v) { if (!live() || crowded()) return; const f = 1500 + Math.random() * 900; tone(f, .1 * v, .035, 'triangle'); tone(f * 2.3, .05 * v, .02); puff(3400, .1 * v, .012) },
-  hit(kind, force) {
-    if (!live() || crowded()) return; const v = Math.min(1, force / 95) ** .8
+  rattle(v, x = 0) { if (live() && !crowded()) from(x, () => { const f = 1500 + Math.random() * 900; tone(f, .1 * v, .035, 'triangle'); tone(f * 2.3, .05 * v, .02); puff(3400, .1 * v, .012) }) },
+  hit(kind, force, x = 0) { if (live() && !crowded()) from(x, () => { const v = Math.min(1, force / 125) ** .8
     if (kind === 'dice') { tone(2150 + Math.random() * 300, .22 * v, .045, 'triangle'); puff(4200, .2 * v, .014) }
-    else if (kind === 'felt') { tone(150, .5 * v, .08, 'triangle'); puff(620, .34 * v, .045, .7); tone(1250, .035 * v, .025) }
-    else wood(330, .55 * v, .11, .5)
-  },
-  tile(n, v = 1) { if (live()) { wood(560 - n * 17, .75 * v, .13, .75); tone(190, .3 * v, .07, 'triangle') } },
-  lift(n) { if (live()) wood(700 + n * 20, .14, .05, .35) },
+    else if (kind === 'felt') { tone(150, .5 * v, .08, 'triangle'); puff(420 + 420 * v, .34 * v, .045, .7); tone(1250, .035 * v, .025) }
+    else wood(300 + 60 * v, .55 * v, .11, .25 + .4 * v)
+  }) },
+  tile(n, v = 1, x = 0) { if (live()) from(x, () => { wood(560 - n * 17, .75 * v, .13, .4 + .4 * v); tone(190, .3 * v, .07, 'triangle') }) },
+  lift(n, x = 0) { if (live()) from(x, () => wood(700 + n * 20, .14, .05, .35)) },
   choose(up) { if (live()) wood(up ? 880 : 700, .2, .06, .3) },
   no() { if (live()) { tone(190, .18, .12, 'triangle'); tone(150, .18, .16, 'triangle', .09) } },
   creak(open) { if (live()) for (let i = 0; i < 9; i++) { const at = i * .075 + Math.random() * .02; tone((open ? 330 : 420) + (open ? i : -i) * 14 + Math.random() * 30, .025, .05, 'sawtooth', at); puff(900, .03, .04, 3, 'bandpass', at) } },
@@ -1118,7 +1123,8 @@ if (!G.trusted(game)) { active = active === 'daily' ? 'game' : 'daily'; game = s
 if (!G.trusted(game)) { active = 'game'; game = G.fresh({ kind: 'solo', tiles: 9, rounds: 1, players: YOU }) }
 // states: roll, hand, auto, fly, pick, flip, end, shutting, shut, opening, reset, over; a computer player goes through the same ones
 let state = 'roll', chosen = 0, cursor = 0, turbo = 1, said = '', chain = [], clock = 0, acc = 0
-let hintOn = store.get('hint', false), quick = store.get('quick', false), calm = store.get('calm', null) ?? matchMedia('(prefers-reduced-motion:reduce)').matches
+let hintOn = store.get('hint', false), quick = store.get('quick', false), buzzOn = store.get('buzz', true), newBest = false, calm = store.get('calm', null) ?? matchMedia('(prefers-reduced-motion:reduce)').matches
+const buzz = ms => { if (buzzOn && small && !calm && navigator.userActivation?.hasBeenActive !== false) try { navigator.vibrate?.(ms) } catch {} }
 const save = () => { store.set(active, game); store.set('active', active) }
 const me = () => game.players[game.turn], cpu = () => me().cpu && G.player(me().cpu), css = i => game.players[i].cpu ? G.player(game.players[i].cpu).colour : ['#f0d5a2', '#8fc1e8', '#ef9d7e', '#b7d47f'][i]
 const later = (sec, f) => chain.push({ at: clock + sec, f }), rolledSum = () => game.roll ? G.sum(game.roll) : 0
@@ -1145,6 +1151,7 @@ function deck() { // the panel at the bottom always says what is happening and o
   else if (state === 'end' || state === 'shut') { const last = game.turn === game.players.length - 1; text = !last ? `Next: ${game.players[game.turn + 1].name}` : game.round < game.rounds - 1 ? `Round ${game.round + 2}` : 'See the result' }
   else if (bot) { text = turbo > 1 ? 'Speeding up' : 'Speed up'; off = turbo > 1 }
   else if (state === 'roll') { one = G.mayRollOne(game.up); text = one ? (game.dice === 1 ? 'Roll one die' : 'Roll two dice') : 'Roll the dice' }
+  else if (hand?.hold) text = 'Let go to throw'
   else if (state === 'pick') { off = left !== 0; text = chosen ? (off ? `${left} to go` : `Flip ${G.and(G.list(chosen))}`) : 'Choose tiles' }
   else { off = true; text = state === 'flip' ? 'Down they go' : state === 'reset' ? 'Setting up' : state === 'shutting' ? 'Shutting' : state === 'opening' ? 'Opening' : 'Rolling' }
   go.textContent = text; go.disabled = off; $('#count').hidden = !one || busy
@@ -1182,6 +1189,10 @@ function lay() { // put everything where the saved game says it is
   for (const t of row.list) { const up = game.up >> t.n - 1 & 1; t.angle = up ? 0 : DOWN; t.spin = 0; t.falling = false; t.up = !!up; t.dim = up ? 0 : 1; t.want = 0; t.wait = 0 }
   lidTo(game.ended && !game.up ? 0 : lid.OPEN, true); dicePlaces(true); slide[0] = slide[1] = null
 }
+function odds(n) { // how many of the possible rolls would leave you a move
+  let fit = 0; const all = n > 1 ? 36 : 6; for (let i = 0; i < all; i++) if (G.options(game.up, n > 1 ? i % 6 + 1 + Math.floor(i / 6) + 1 : i + 1).length) fit++; return Math.round(fit / all * 100)
+}
+const rollLine = () => G.mayRollOne(game.up) ? (hintOn ? `Chance of a move: one die ${odds(1)}%, two dice ${odds(2)}%` : 'One die or two? Then roll.') : game.rolls ? 'Roll again' : store.get('thrown', 0) < 2 ? 'Drag on the box to shake the dice, then flick. Or press Roll.' : 'Shake the dice, or hold Roll'
 function ready(first) {
   chosen = 0; chain = []; turbo = 1; play = null; hand = null
   if (game.ended) { state = game.up ? 'end' : 'shut'; say(game.up ? endLine() : shutLine()); return refresh() }
@@ -1190,7 +1201,7 @@ function ready(first) {
   state = 'roll'; dicePlaces()
   if (cpu()) { const one = G.wantsOne(p.cpu, game.up, game.tiles); say(first ? `${p.name} is getting ready` : one ? `${p.name} takes one die` : `${p.name} rolls again`); if (first) call('', `${p.name}’s turn`, 1.1); later(first ? 1.2 : .55, () => { game.dice = one ? 1 : 2; dicePlaces(); refresh() }); later(first ? 1.6 : one ? 1.15 : .8, () => autoRoll()) }
   else { if (first && (several || game.players.length > 1)) call('', several ? `${p.name}, your turn` : 'Your turn', 1.3)
-    say(G.mayRollOne(game.up) ? 'One die or two? Then roll.' : game.rolls ? 'Roll again' : store.get('thrown', 0) < 2 ? 'Drag on the box to shake the dice, then flick. Or press Roll.' : 'Shake the dice, or press Roll') }
+    say(rollLine()) }
   refresh()
 }
 function setDice(n) { if (state !== 'roll' || cpu() || !G.mayRollOne(game.up) || n === game.dice) return; game.dice = n; save(); sound.start(); sound.choose(n > 1); dicePlaces(); refresh() }
@@ -1199,24 +1210,28 @@ function setDice(n) { if (state !== 'roll' || cpu() || !G.mayRollOne(game.up) ||
 // The whole throw is worked out the moment the dice leave the hand, then played back as it happened.
 let hand = null, play = null
 const inPlay = () => game.dice === 1 && G.mayRollOne(game.up) ? 1 : 2
+const SIDE = W / 2 - 3.9, NEAR = RAIL + 3.9, FAR = FRONT - 3.9 // how far the hand can move without a die touching the wood
 const LIFT = .16 // seconds to pick the dice up; by then each one has been turned to a completely random angle
 function scoop() {
-  hand = { x: dice[0].position.x, z: dice[0].position.z, y: HALF, tx: 0, tz: 4, spin: 6, orbit: C.chance() * 6.28, trail: [], t: 0, dir: [0, 0], flick: null,
+  hand = { x: clamp(dice[0].position.x, -SIDE, SIDE), z: clamp(dice[0].position.z, NEAR, FAR), y: HALF, vx: 0, vz: 0, tx: 0, tz: 4, spin: 6, wild: 0, orbit: C.chance() * 6.28, trail: [], t: 0, dir: [0, 0], flick: null, hold: false, side: 0, style: { hard: 80, wide: 1 },
     dice: dice.map(d => ({ from: d.position.clone(), q0: d.quaternion.clone(), q1: new T.Quaternion().copy(C.anyTurn()), roll: new T.Quaternion(), axis: new T.Vector3(), seed: C.chance() * 6.28 })) }
   slide[0] = slide[1] = null
 }
 function shake(dt) { // dice jumbling in a closed hand, never through each other
-  const h = hand; h.t += dt; const k = 1 - Math.exp(-dt * 22), dx = (h.tx - h.x) * k, dz = (h.tz - h.z) * k; h.x += dx; h.z += dz; h.y += (C.HIGH - h.y) * (1 - Math.exp(-dt * 16))
+  const h = hand, x0 = h.x, z0 = h.z; h.t += dt
+  // a hand full of dice has weight: it lags behind the pointer, swings a little past, and knocks at the edge of its reach
+  for (let left = dt; left > 1e-6; left -= .004) { const s = Math.min(.004, left); h.vx += ((h.tx - h.x) * 620 - h.vx * 30) * s; h.vz += ((h.tz - h.z) * 620 - h.vz * 30) * s; h.x += h.vx * s; h.z += h.vz * s; if (Math.abs(h.x) > SIDE) { h.x = clamp(h.x, -SIDE, SIDE); h.vx *= -.3 } if (h.z < NEAR || h.z > FAR) { h.z = clamp(h.z, NEAR, FAR); h.vz *= -.3 } }
+  const dx = h.x - x0, dz = h.z - z0; h.y += (C.HIGH - h.y) * (1 - Math.exp(-dt * 16))
   const v = Math.hypot(dx, dz) / Math.max(dt, .001), turned = dx * h.dir[0] + dz * h.dir[1] < 0; h.trail.push([clock, h.x, h.z]); while (h.trail.length > 2 && clock - h.trail[0][0] > .09) h.trail.shift()
-  h.spin += (Math.min(18, 5 + v * .16) - h.spin) * Math.min(1, dt * 8); if (v > 8 && turned || Math.random() < dt * Math.min(16, v * .12)) sound.rattle(clamp(v / 90, .25, 1)); if (v > 2) h.dir = [dx, dz]
+  h.spin += (Math.min(22, 5 + v * .18) - h.spin) * Math.min(1, dt * 8); if (v > 8 && turned || Math.random() < dt * Math.min(16, v * .12)) { sound.rattle(clamp(v / 90, .25, 1), h.x); if (v > 45) buzz(5) } if (v > 2) h.dir = [dx, dz]; h.wild += (Math.min(1, v / 90) - h.wild) * Math.min(1, dt * 7)
   h.orbit += h.spin * .3 * dt; const n = inPlay(), lift = Math.min(1, h.t / LIFT), soft = lift * lift * (3 - 2 * lift), r = n > 1 ? C.HOLD : 0
-  for (let i = 0; i < n; i++) { const d = h.dice[i], a = h.orbit + i * Math.PI; V.set(h.x + Math.cos(a) * r, h.y + Math.sin(h.t * 15 + i * 3) * .25, h.z + Math.sin(a) * r); dice[i].position.lerpVectors(d.from, V, soft)
+  for (let i = 0; i < n; i++) { const d = h.dice[i], a = h.orbit + i * Math.PI; V.set(h.x + Math.cos(a) * r, h.y + Math.sin(h.t * (15 + i * 4) + i * 3) * (.2 + h.wild * .7), h.z + Math.sin(a) * r); dice[i].position.lerpVectors(d.from, V, soft)
     d.axis.set(Math.sin(h.t * 1.7 + d.seed), Math.cos(h.t * 2.3 + d.seed * 2), Math.sin(h.t * 1.1 + 4 + d.seed)).normalize(); d.roll.premultiply(Q.setFromAxisAngle(d.axis, h.spin * dt)); dice[i].quaternion.slerpQuaternions(d.q0, d.q1, soft).premultiply(d.roll) }
 }
 function letGo(flick) {
   let vx, vz; const h = hand, n = inPlay()
   if (h.flick) [vx, vz] = h.flick
-  else if (flick) { const a = h.trail[0], b = h.trail.at(-1), t = Math.max(.03, b[0] - a[0]); vx = (b[1] - a[1]) / t; vz = (b[2] - a[2]) / t } else { vx = (C.chance() - .5) * 60; vz = -60 - C.chance() * 40 }
+  else if (flick) { const a = h.trail[0], b = h.trail.at(-1), t = Math.max(.03, b[0] - a[0]); vx = (b[1] - a[1]) / t; vz = (b[2] - a[2]) / t } else { const turn = (C.chance() - .5) * h.style.wide, hard = h.style.hard * (.8 + C.chance() * .45); vx = Math.sin(turn) * hard; vz = -Math.cos(turn) * hard }
   if (h.t < LIFT) { h.flick = [vx, vz]; h.auto = LIFT; state = 'auto'; return refresh() } // a very quick flick: finish picking them up first
   const began = performance.now()
   // the throw starts exactly where the dice are in the hand, turning as they are turning
@@ -1226,17 +1241,23 @@ function letGo(flick) {
     const plan = G.daily(game.date, game.rolls, n), fit = r => r.last.map((l, i) => C.relabel(l.q, plan[i])), least = l => Math.min(...l.map(q => Math.abs(q.w))); same = fit(run)
     for (let i = 0; i < 3 && least(same) < .99 && performance.now() - began < 14; i++) { const r = go(); if (r.fault) continue; const f = fit(r); if (least(f) > least(same) + .01) { run = r; same = f } }
   }
-  play = { run, t: 0, hit: 0, n, same: same.map(s => new T.Quaternion(s.x, s.y, s.z, s.w)) }
+  const up = G.total(game.up)
+  play = { run, t: 0, hit: 0, n, big: !calm && up <= 6 * n && up >= n, // this roll could shut the box
+    same: same.map(s => new T.Quaternion(s.x, s.y, s.z, s.w)) }
   prev += performance.now() - began // working it out takes a moment; that must not be skipped from the flight
   hand = null; state = 'fly'; if (!cpu()) store.set('thrown', store.get('thrown', 0) + 1); say(''); refresh()
 }
 const A = new T.Vector3(), B = new T.Vector3(), QA = new T.Quaternion(), QB = new T.Quaternion()
 function fly(dt) {
-  const p = play, { run } = p; p.t += dt; const at = Math.min(p.t / run.every, run.frames[0].length / 7 - 1), i = Math.floor(at), f = at - i, ease = clamp(p.t / Math.min(.2, run.time / 2), 0, 1)
-  while (p.hit < run.hits.length && run.hits[p.hit].t <= p.t) { const h = run.hits[p.hit++]; if (p.t - h.t < .1) sound.hit(h.what, h.force) }
+  const p = play, { run } = p; p.t += dt * (p.big ? mix(1, .4, clamp((p.t / run.time - .45) / .2, 0, 1)) : 1); const at = Math.min(p.t / run.every, run.frames[0].length / 7 - 1), i = Math.floor(at), f = at - i, ease = clamp(p.t / Math.min(.2, run.time / 2), 0, 1)
+  while (p.hit < run.hits.length && run.hits[p.hit].t <= p.t) { const h = run.hits[p.hit++]; if (p.t - h.t > .1) continue
+    sound.hit(h.what, h.force, h.x); if (h.force > 45) { buzz(Math.min(18, h.force / 8)); if (!calm) jolt = Math.max(jolt, Math.min(.42, h.force / 420)) }
+    if (h.what === 'wood' && h.z < RAIL + 2) knock(h.x, h.force * .035 * (h.y > C.STEP ? 1.5 : 1), 2.6) }
   for (let d = 0; d < p.n; d++) { const F = run.frames[d], a = i * 7, b = Math.min(a + 7, F.length - 7); A.fromArray(F, a); B.fromArray(F, b); A.lerp(B, f); QA.fromArray(F, a + 3); QB.fromArray(F, b + 3); QA.slerp(QB, f).multiply(Q.identity().slerp(p.same[d], ease)); dice[d].position.copy(A); dice[d].quaternion.copy(QA) }
   if (p.t >= run.time) landed()
 }
+// standing tiles near x are jarred, the nearest one most
+function knock(x, force, reach) { if (!calm) for (const t of row.list) if (t.up && !t.rise && t.wait <= 0) t.spin -= force * Math.max(0, 1 - Math.abs(t.x - x) / reach) }
 function landed() {
   const { run, n } = play; play = null
   if (run.fault) { // it does not count, and everyone can see why
@@ -1245,10 +1266,15 @@ function landed() {
   // the roll is read from the dice exactly as they are drawn
   const values = dice.slice(0, n).map(d => C.read(d.quaternion).value), poses = dice.map(d => ({ p: { x: d.position.x, y: d.position.y, z: d.position.z }, q: { x: d.quaternion.x, y: d.quaternion.y, z: d.quaternion.z, w: d.quaternion.w } }))
   G.rolled(game, values, poses); if (game.ended) finishTurn(); save()
-  if (game.ended) { state = 'end'; say(endLine()); call(`No move for ${G.sum(values)}`, game.ended.why, 3.2); later(.25, () => sound.tune([392, 330, 262], .14)); if (cpu()) later(3, next) } else pick()
+  if (game.ended) { state = 'end'; say(endLine()); call(`No move for ${G.sum(values)}`, game.ended.why, 3.2); later(.25, () => sound.tune([392, 330, 262], .14)); if (!calm) later(.15, () => row.list.forEach(t => { if (t.up) t.spin -= 1.6 + Math.random() * 1.6 })); if (newBest) later(1.8, () => { call('New best', `${game.ended.score} is your lowest yet`, 2.6, true); sound.tune([523, 659, 784, 1047], .1); if (!calm) burst() }); if (cpu()) later(3, next) } else pick()
   refresh()
 }
-function autoRoll() { if (state !== 'roll') return; state = 'auto'; scoop(); hand.auto = calm ? .18 : .6; refresh() }
+// how each player shakes and throws: seconds of shaking, how far the hand swings, how hard, and how wide the aim
+const HABIT = { nell: { long: .5, swing: 1.8, hard: 55, wide: .5 }, rafferty: { long: .6, swing: 4.4, hard: 115, wide: 1.2 }, winnie: { long: 1.25, swing: 2.8, hard: 72, wide: .9 }, otis: { long: .4, swing: 1.4, hard: 85, wide: .12 } }
+function autoRoll(hold) {
+  if (state !== 'roll') return; state = 'auto'; scoop(); const r = C.chance; hand.style = HABIT[me().cpu] || { long: .6, swing: 2.4 + r() * 1.6, hard: 60 + r() * 65, wide: 1.3 }; hand.auto = calm ? .18 : hand.style.long; hand.hold = !!hold; hand.side = (r() - .5) * 7; refresh()
+}
+function unhold() { if (hand?.hold) { hand.hold = false; hand.auto = Math.max(hand.auto, hand.t + (calm ? 0 : .13)); refresh() } }
 const endLine = () => `No move for ${rolledSum()}. ${game.ended.why} ${game.players.length > 1 ? me().name + (me().name === 'You' ? ' score ' : ' scores ') : 'You score '}${game.ended.score}.`
 const shutLine = () => game.players.length > 1 && me().name !== 'You' ? `${me().name} shut the box and scores 0. There is a light under the lid.` : 'You shut the box and score 0. There is a light under the lid.'
 
@@ -1268,14 +1294,15 @@ function tap(n) {
 }
 function flip() {
   const set = chosen; if (state !== 'pick' || !G.flip(game, set)) return; if (game.ended) finishTurn(); save(); state = 'flip'; chosen = 0; cursor = 0
-  G.list(set).forEach((n, i) => { const t = row.list[n - 1]; t.up = false; t.wait = i * .1; t.falling = true; t.spin = 0 }); if (!cpu()) say(''); refresh()
+  G.list(set).forEach((n, i) => { const t = row.list[n - 1]; t.up = false; t.wait = i * .1; t.falling = true; t.spin = -2.5 }); if (!cpu()) say(''); refresh()
   const long = .42 + G.list(set).length * .1
   if (game.ended) later(long + .35, shut); else later(long, () => ready())
 }
 function finishTurn() { // once for every finished box
+  newBest = false
   const daily = game.kind === 'daily'
   if (cpu() || game.kind === 'pass' || game.replay) return
-  const s = store.get('stats', {}), q = s[game.tiles] ??= { n: 0, sum: 0, shut: 0, best: 99 }; q.n++; q.sum += game.ended.score; q.shut += game.ended.score ? 0 : 1; q.best = Math.min(q.best, game.ended.score); store.set('stats', s)
+  const s = store.get('stats', {}), q = s[game.tiles] ??= { n: 0, sum: 0, shut: 0, best: 99 }; q.n++; q.sum += game.ended.score; q.shut += game.ended.score ? 0 : 1; newBest = q.n > 1 && game.ended.score > 0 && game.ended.score < q.best; q.best = Math.min(q.best, game.ended.score); store.set('stats', s)
   if (daily) { const d = dailyDone(); if (!(game.date in d)) { d[game.date] = game.ended.score; store.set('dailyDone', d) } }
 }
 function next() {
@@ -1294,18 +1321,19 @@ function resumeGame(slot) { const g = store.get(slot); if (!G.trusted(g)) return
 
 // ---------- the lid ----------
 const lidMove = { from: 0, to: 0, t: 1, long: 1, done: null }; lid.angle = lid.OPEN
-function lidTo(a, now, long = .75, done = null) { if (now) { lid.angle = a; lidMove.t = 1; lidMove.to = a; lidMove.done = null } else Object.assign(lidMove, { from: lid.angle, to: a, t: 0, long: calm ? .01 : long, done, bounced: false }) }
+function lidTo(a, now, long = .75, done = null) { if (now) { lid.angle = a; lidMove.t = 1; lidMove.to = a; lidMove.done = null } else Object.assign(lidMove, { from: lid.angle, to: a, t: 0, v: 0, long: calm ? .01 : long, done, bounced: false }) }
 function moveLid(dt) {
   const m = lidMove; if (m.t < 1) { m.t = Math.min(1, m.t + dt / m.long); const k = m.t, closing = m.to === 0
-    if (closing) { // slow to start, then it falls, and lands with one small hop
-      const f = k < .8 ? Math.pow(k / .8, 3.1) : 1, hop = k >= .8 ? Math.sin((k - .8) / .2 * Math.PI) * .045 : 0; lid.angle = mix(m.from, 0, f) - hop; if (k >= .8 && !m.bounced) { m.bounced = true; if (state === 'shutting') slam(); else sound.tile(9, .8) }
-    } else lid.angle = mix(m.from, m.to, k * k * (3 - 2 * k))
+    if (closing && !calm) { // a hand tips it past upright, then it falls under its own weight and bounces to rest
+      m.t = 0; for (let left = dt; left > 1e-6 && m.t < 1; left -= .004) { const s = Math.min(.004, left), a = lid.angle; m.v += a < -1.42 ? (1.5 - m.v) * 9 * s : (17 * Math.cos(a) - m.v * .25) * s; lid.angle += m.v * s
+        if (lid.angle >= 0) { lid.angle = 0; if (!m.bounced) { m.bounced = true; if (state === 'shutting') slam(); else sound.tile(9, .8) } else if (m.v > .7) sound.tile(9, clamp(m.v / 7, .1, .7)); m.v *= -.27; if (m.v > -.45) m.t = 1 } }
+    } else { lid.angle = mix(m.from, m.to, k * k * (3 - 2 * k)); if (closing && m.t >= 1 && state === 'shutting') slam() }
     if (m.t >= 1) { lid.angle = m.to; const f = m.done; m.done = null; f?.() } }
   lid.group.rotation.x = lid.angle
 }
 let jolt = 0, shine = 0, lured = false // lured: the lid is up and the light is pouring out
 function shut() { state = 'shutting'; refresh(); say(''); sound.creak(false); lidTo(0, false, 1.5, () => { state = 'shut'; say(shutLine()); refresh(); if (cpu()) later(4.5, next) }) }
-function slam() { sound.slam(); jolt = calm ? 0 : 1; call('Box shut!', cpu() ? `“${cpu().say.shut}”` : game.players.length > 1 && me().name !== 'You' ? `${me().name} scores 0` : 'Every tile is down. You score 0', 3.4, true); later(.12, () => sound.tune([523, 659, 784, 1047, 1319], .1)); if (!calm) burst() }
+function slam() { sound.slam(); buzz([40, 30, 15]); jolt = calm ? 0 : 1; call('Box shut!', cpu() ? `“${cpu().say.shut}”` : game.players.length > 1 && me().name !== 'You' ? `${me().name} scores 0` : 'Every tile is down. You score 0', 3.4, true); later(.12, () => sound.tune([523, 659, 784, 1047, 1319], .1)); if (!calm) burst() }
 function openLid() { // what is that light?
   if (state !== 'shut') return; chain = []; hush(); state = 'opening'; lured = true; refresh(); say(''); sound.start(); sound.creak(true)
   lidTo(-1.25, false, 1.3, () => { state = 'shut'; if (!openBay()) { lured = false; lidTo(0, true) } say(shutLine()); refresh() })
@@ -1317,10 +1345,10 @@ function result() {
   if (solo) {
     const daily = game.kind === 'daily', r = record(), first = r?.n === 1, best = !daily && r && r.best === s
     $('#ot').textContent = s === 0 ? 'Box shut' : daily ? 'Daily box' : 'Your score'
-    $('#overSay').textContent = daily ? (game.replay ? `Practice on ${nice(game.date)}’s box. Your first try, ${dailyDone()[game.date] ?? '?'}, is the one that counts.` : `Your score for ${nice(game.date)}. Everyone gets these rolls today, so compare with a friend.`) : s === 0 ? 'Every tile down. It does not get better than that.' : first ? 'Your first box. Good play averages about ' + (game.tiles === 9 ? 11 : 35) + '.' : best ? 'That equals or beats your best.' : `Your best is ${r.best} and your average is ${(r.sum / r.n).toFixed(1)}.`
-    $('#over .sheet').innerHTML = `<div class="big">${s}</div>`
+    $('#overSay').textContent = daily ? (game.replay ? `Practice on ${nice(game.date)}’s box. Your first try, ${dailyDone()[game.date] ?? '?'}, is the one that counts.` : `Your score for ${nice(game.date)}. Everyone gets these rolls today, so compare with a friend.`) : s === 0 ? 'Every tile down. It does not get better than that.' : first ? 'Your first box. Good play averages about ' + (game.tiles === 9 ? 11 : 35) + '.' : newBest ? 'That is a new best.' : best ? 'That equals your best.' : `Your best is ${r.best} and your average is ${(r.sum / r.n).toFixed(1)}.`
+    $('#over .sheet').innerHTML = `<div class="big">${s}</div>`; $('#copy').hidden = !daily || game.replay; $('#copy').textContent = 'Copy result'
   } else {
-    const n = w.map(i => game.players[i].name), bot = w.length === 1 && game.players[w[0]].cpu; $('#ot').textContent = w.length > 1 ? `${G.and(n)} share the win` : n[0] === 'You' ? 'You win' : `${n[0]} wins`
+    $('#copy').hidden = true; const n = w.map(i => game.players[i].name), bot = w.length === 1 && game.players[w[0]].cpu; $('#ot').textContent = w.length > 1 ? `${G.and(n)} share the win` : n[0] === 'You' ? 'You win' : `${n[0]} wins`
     $('#overSay').textContent = bot ? `“${G.player(bot).say.good}”` : 'Lowest total wins.'; $('#over .sheet').innerHTML = sheet()
   }
   sound.tune(solo ? (s < 12 ? [523, 659, 784] : [523, 587]) : w.some(i => !game.players[i].cpu) ? [523, 659, 784, 1047] : [587, 523, 440]); $$('dialog[open]').forEach(d => d.close()); $('#over').showModal()
@@ -1364,15 +1392,18 @@ function putBack() { if (state !== 'hand') return; pointer.id = null; hand = nul
 canvas.addEventListener('pointercancel', e => { if (e.pointerId === pointer.id) putBack() })
 canvas.addEventListener('contextmenu', e => e.preventDefault())
 addEventListener('blur', putBack)
-function press() { // the one big button
+function press(hold) { // the one big button
   sound.start()
   if (state === 'over') return openSetup()
   if (state === 'end' || state === 'shut') return next()
   if (cpu()) { turbo = 4; return deck() }
-  if (state === 'roll') autoRoll(); else if (state === 'pick') flip()
+  if (state === 'roll') autoRoll(hold); else if (state === 'pick') flip()
 }
-$('#go').onclick = press
-$('#bulb').onclick = () => { sound.start(); hintOn = !hintOn; store.set('hint', hintOn); refresh() }
+$('#go').onclick = () => press()
+// press and hold Roll, or Space or Enter, to keep shaking; the dice fly when you let go
+$('#go').addEventListener('pointerdown', e => { if (!e.button && state === 'roll' && !cpu()) press(true) })
+for (const k of ['pointerup', 'pointercancel', 'keyup', 'blur']) addEventListener(k, unhold)
+$('#bulb').onclick = () => { sound.start(); hintOn = !hintOn; store.set('hint', hintOn); if (state === 'roll' && !cpu()) say(rollLine()); refresh() }
 $$('#count button').forEach(b => b.onclick = () => setDice(+b.dataset.n))
 addEventListener('keydown', e => {
   if (e.target.closest?.('dialog,input') || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
@@ -1382,15 +1413,15 @@ addEventListener('keydown', e => {
   else if (state === 'pick' && !cpu() && n && n <= game.tiles) { sound.start(); tap(n) }
   else if (state === 'pick' && !cpu() && (k === 'backspace' || k === 'delete')) { chosen = 0; advice(); refresh() }
   else if (state === 'pick' && !cpu() && (k === 'arrowleft' || k === 'arrowright')) { const l = G.list(game.up), d = k === 'arrowleft' ? -1 : 1, i = l.indexOf(cursor); cursor = i < 0 ? l[d > 0 ? 0 : l.length - 1] : l[(i + d + l.length) % l.length]; refresh(); e.preventDefault() }
-  else if (k === ' ' && !onButton) { e.preventDefault(); if (e.repeat) return; if (state === 'pick' && cursor && !cpu()) { sound.start(); tap(cursor) } else press() }
-  else if (k === 'enter' && !onButton) { e.preventDefault(); if (!e.repeat && !$('#go').disabled) press() }
+  else if (k === ' ' && !onButton) { e.preventDefault(); if (e.repeat) return; if (state === 'pick' && cursor && !cpu()) { sound.start(); tap(cursor) } else press(true) }
+  else if (k === 'enter' && !onButton) { e.preventDefault(); if (!e.repeat && !$('#go').disabled) press(true) }
 })
 
 // ---------- camera ----------
 // The view is placed so the box fills the space left between the score at the top and the panel at the bottom.
-const home = { d: 60, e: .8, x: 0 }; let camNow = null
+const home = { d: 60, e: .8, x: 0 }; let camNow = null, sharp = 2, slow = .016, seen = 0; const follow = { x: 0, z: 0, d: 1 }
 function fit() {
-  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h, false); camera.clearViewOffset(); camera.aspect = w / h
+  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio, sharp)); renderer.setSize(w, h, false); camera.clearViewOffset(); camera.aspect = w / h
   const flat = h <= 520 && w > h, tall = clamp((1.25 - w / h) / .7, 0, 1), top = Math.max($('#score').getBoundingClientRect().bottom, 56) + 6, low = flat ? h - 6 : $('#deck').getBoundingClientRect().top - 4, side = flat ? $('#deck').getBoundingClientRect().left - 4 : w
   camera.fov = mix(32, 40, tall); home.e = mix(.9, 1, tall); home.y = 2; home.z = 0; room.group.position.x = mix(-62, 0, tall); fire.position.x = mix(-42, -16, tall)
   Object.assign(ASIDE.p, tall > .5 ? { x: 9.6, z: 14.6 } : { x: 17.5, z: 6 }); if (outside(dice[1].position)) rest(1, ASIDE, true)
@@ -1399,11 +1430,13 @@ function fit() {
   camera.updateProjectionMatrix(); let a = 25, b = 220; for (let i = 0; i < 22; i++) { const d = (a + b) / 2, [x0, x1, y0, y1] = look(d); (x1 - x0) * w / 2 < side - 12 && (y1 - y0) * h / 2 < low - top ? b = d : a = d }
   home.d = b; const [x0, x1, y0, y1] = look(b), cy = (1 - (y0 + y1) / 2) / 2 * h, cx = (1 + (x0 + x1) / 2) / 2 * w; camera.setViewOffset(w, h, cx - side / 2, cy - (top + low) / 2, w, h); camera.updateProjectionMatrix()
 }
-function place(d, e, sway) { camera.position.set(Math.sin(sway) * d * Math.cos(e), home.y + d * Math.sin(e), home.z + d * Math.cos(e) * Math.cos(sway)); camera.lookAt(0, home.y, home.z); camera.updateMatrixWorld() }
+function place(d, e, sway, x = 0, z = 0) { camera.position.set(x + Math.sin(sway) * d * Math.cos(e), home.y + d * Math.sin(e), home.z + z + d * Math.cos(e) * Math.cos(sway)); camera.lookAt(x, home.y, home.z + z); camera.updateMatrixWorld() }
 function moveCamera(dt, t) {
   const big = ['shutting', 'shut', 'opening'].includes(state), g = { d: home.d * (state === 'opening' ? .86 : big ? 1.03 : 1), e: home.e + (big ? .1 : 0) }; camNow ??= { ...g }
   if (calm) Object.assign(camNow, { d: home.d, e: home.e }); else { const k = 1 - Math.exp(-dt * 2.6); camNow.d += (g.d - camNow.d) * k; camNow.e += (g.e - camNow.e) * k }
-  jolt = Math.max(0, jolt - dt * 2.4); place(camNow.d, camNow.e, calm ? 0 : Math.sin(t * .17) * .012); if (jolt) { camera.position.y += Math.sin(jolt * 38) * jolt * jolt * .4; camera.updateMatrixWorld() }
+  // lean gently after the moving dice
+  const on = !calm && ['hand', 'auto', 'fly'].includes(state), p = dice[0].position, o = inPlay() > 1 ? dice[1].position : p, f = 1 - Math.exp(-dt * (on ? 5 : 2.5)); follow.x += ((on ? (p.x + o.x) * .05 : 0) - follow.x) * f; follow.z += ((on ? ((p.z + o.z) / 2 - 3) * .1 : 0) - follow.z) * f; follow.d += ((on ? .975 : 1) - follow.d) * f; if (calm) follow.x = follow.z = 0, follow.d = 1
+  jolt = Math.max(0, jolt - dt * 2.4); place(camNow.d * follow.d, camNow.e, calm ? 0 : Math.sin(t * .17) * .012, follow.x, follow.z); if (jolt) { camera.position.y += Math.sin(jolt * 38) * jolt * jolt * .4; camera.updateMatrixWorld() }
 }
 
 // ---------- every frame ----------
@@ -1412,8 +1445,10 @@ function moveTiles(dt, t) {
   for (const q of row.list) {
     const b = 1 << q.n - 1
     if (q.wait > 0) q.wait -= dt
-    else if (!q.up) { if (q.falling) { q.spin -= 62 * Math.max(.25, Math.sin(-q.angle + .2)) * dt; q.angle += q.spin * dt; if (q.angle <= DOWN) { q.angle = DOWN; if (q.spin < -1.5) { sound.tile(q.n, clamp(-q.spin / 13, .15, 1)); q.spin *= -.2 } else { q.falling = false; q.spin = 0 } } } }
-    else { if (q.rise) { q.rise = false; sound.lift(q.n) } const goal = chosen & b ? -.3 : 0, k = 1 - Math.exp(-dt * (calm ? 60 : 15)); q.angle += (goal - q.angle) * k }
+    else if (!q.up) { if (q.falling) { // it topples on its rod, claps down and bounces
+      for (let left = dt; left > 1e-6 && q.falling; left -= .004) { const s = Math.min(.004, left); q.spin -= 190 * Math.sin(Math.min(1.5, -q.angle + .06)) * s; q.angle += q.spin * s; if (q.angle <= DOWN) { q.angle = DOWN; const v = -q.spin; if (v > 2.2) { sound.tile(q.n, clamp(v / 19, .1, 1), q.x); if (v > 9) { buzz(9); knock(q.x, 2.4, row.pitch * 2.4) } q.spin = v * .3 } else { q.falling = false; q.spin = 0 } } } } }
+    else { if (q.rise) { q.rise = false; q.spin = 0; sound.lift(q.n, q.x) } const goal = chosen & b ? -.3 : 0 // held up by a springy finger
+      if (calm) { q.angle += (goal - q.angle) * (1 - Math.exp(-dt * 60)); q.spin = 0 } else for (let left = dt; left > 1e-6; left -= .004) { const s = Math.min(.004, left); q.spin += ((goal - q.angle) * 300 - q.spin * 15) * s; q.angle += q.spin * s; if (q.angle > .045) { q.angle = .045; q.spin *= -.3 } } }
     q.nudge = Math.max(0, (q.nudge || 0) - dt); q.piv.rotation.x = q.angle; q.piv.rotation.z = Math.sin(q.nudge * 42) * q.nudge * .22
     const down = q.up || q.falling ? 0 : 1, pulse = calm ? .8 : .72 + .28 * Math.sin(t * 5 - q.n * .4), lightTo = q.want === 1 ? .8 : q.want === 2 ? .75 * pulse : 0, s = 1 - Math.exp(-dt * 12)
     q.dim += (Math.max(down, q.faint ? .5 : 0) - q.dim) * s; q.glow += (lightTo + (q.cursor ? .3 : 0) - q.glow) * s; q.mat.color.setScalar(1 - q.dim * .84); q.mat.emissiveIntensity = q.glow; q.lit.emissiveIntensity = (q.want ? 1.6 : q.cursor ? .9 : 0) * (q.want === 2 ? pulse : 1); q.piv.position.y = C.STEP + .1 + (q.cursor ? .12 : 0)
@@ -1431,13 +1466,15 @@ function frame(now) {
     const dt = real * (cpu() ? turbo : 1); clock += dt; if (callEnd && clock > callEnd) hush()
     for (;;) { let i = -1; chain.forEach((c, j) => { if (c.at <= clock && (i < 0 || c.at < chain[i].at)) i = j }); if (i < 0) break; const [c] = chain.splice(i, 1); c.f() }
     if (state === 'hand') shake(dt)
-    else if (state === 'auto') { if (!hand.flick) { const back = hand.auto - hand.t < .13; hand.tx = calm || back ? 0 : Math.sin(hand.t * 24) * 3; hand.tz = back ? 6.1 : calm ? 5 : 4.8 + Math.cos(hand.t * 17) } shake(dt); if (hand.t >= hand.auto) letGo(false) }
+    else if (state === 'auto') { if (!hand.flick) { const h = hand, back = !h.hold && h.auto - h.t < .13, wide = h.style.swing || 3; h.tx = calm ? 0 : back ? h.side : Math.sin(h.t * 24) * wide; h.tz = back ? 6.1 : calm ? 5 : 4.8 + Math.cos(h.t * 17) * wide / 3 } shake(dt); if (!hand.hold && hand.t >= hand.auto) letGo(false) }
     else if (state === 'fly') fly(dt)
     slide.forEach((s, i) => { if (!s || state === 'hand' || state === 'auto') return; s.t = Math.min(1, s.t + dt / .4); const k = s.t * s.t * (3 - 2 * s.t); dice[i].position.lerpVectors(s.p, V.copy(s.to.p), k); dice[i].position.y += Math.sin(k * Math.PI) * 4.5; dice[i].quaternion.slerpQuaternions(s.q, Q.copy(s.to.q), k); if (s.t >= 1) slide[i] = null })
     moveTiles(dt, t); moveLid(dt); moveBits(dt); sound.burn(real)
   }
   if (!calm || frames < 3) room.burn(t); fire.intensity = calm ? 5200 : 5200 * (.86 + .1 * Math.sin(t * 9.1) * Math.sin(t * 5.3 + 1) + .08 * Math.sin(t * 2.3))
   shine += ((lured ? 1 : state === 'shut' ? .3 + (calm ? 0 : .1 * Math.sin(t * 2.2)) : 0) - shine) * (1 - Math.exp(-real * (lured ? 3 : 5))); glow.visible = shine > .01; if (glow.visible) { const o = lured; glow.position.set(0, o ? 5 : 2.2, o ? 4 : 11.6); glow.scale.set(o ? 34 + shine * 40 : 34, o ? 30 + shine * 40 : 5.5, 1); glow.material.opacity = Math.min(1, shine * 1.15) }
+  // on a device that cannot keep up, draw fewer pixels rather than fewer frames
+  if (!document.hidden && real < .1) { slow += (real - slow) * .03; if (++seen > 120 && slow > .025) { const now = Math.min(devicePixelRatio, sharp); if (now > .75) { sharp = Math.max(.75, now * .8); fit() } seen = 0; slow = .016 } }
   moveCamera(real, t); renderer.render(scene, camera)
 }
 
@@ -1445,6 +1482,7 @@ function frame(now) {
 const setCalm = v => { calm = v; document.body.classList.toggle('calm', v); $('#calm').checked = v }
 $('#calm').onchange = e => { setCalm(e.target.checked); store.set('calm', calm) }
 $('#quick').checked = quick; $('#quick').onchange = e => { quick = e.target.checked; store.set('quick', quick) }
+$('#buzz').checked = buzzOn; $('#buzz').onchange = e => { buzzOn = e.target.checked; store.set('buzz', buzzOn); buzz(20) }; $('#buzz').parentElement.hidden = !small || !navigator.vibrate
 $('#mute').onclick = () => { sound.start(); sound.on = !sound.on; store.set('sound', sound.on); $('#mute').setAttribute('aria-pressed', sound.on) }
 $('#openHelp').onclick = () => { putBack(); $('#help').showModal() }
 $('#cast').textContent = 'Nell plays safe. Rafferty flips as many tiles as he can, and usually pays for it. Winnie will not touch her lucky 7 unless she has to. Otis knows the exact odds, so beating him takes luck.'
@@ -1474,6 +1512,8 @@ $('#setup form').onsubmit = e => {
   if (kind === 'daily') return startDaily()
   begin({ kind, tiles: +val('tiles'), rounds: kind === 'solo' ? 1 : +val('rounds'), players: kind === 'cpu' ? [...YOU, ...$$('#who input:checked').map(i => ({ name: G.player(i.value).name, cpu: i.value }))] : kind === 'pass' ? typed.map((t, i) => ({ name: t || `Player ${i + 1}` })) : YOU })
 }
+const brag = () => `Clatterbox daily box, ${nice(game.date)}\n${Array.from({ length: game.tiles }, (_, i) => game.up >> i & 1 ? '🟨' : '🟩').join('')}\n${game.ended?.score ? `Score ${game.ended.score}` : 'Box shut!'}${location.protocol === 'https:' ? '\n' + location.origin + location.pathname : ''}`
+$('#copy').onclick = async e => { const b = e.currentTarget; let ok = true; try { await navigator.clipboard.writeText(brag()) } catch { const a = document.createElement('textarea'); a.value = brag(); $('#over').append(a); a.select(); ok = document.execCommand('copy'); a.remove() } b.textContent = ok ? 'Copied' : 'Could not copy' }
 $('#again').onclick = () => { $('#over').close(); if (game.kind === 'daily') startDaily(); else begin(game) }
 $$('dialog:not(#bay)').forEach(d => { d.querySelector('.close').onclick = () => d.close(); d.addEventListener('pointerdown', e => { if (e.target === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close() } }) })
 document.addEventListener('visibilitychange', () => { if (document.hidden) putBack(); sound.sleep(document.hidden || !!bay) })
@@ -1499,7 +1539,7 @@ $('#bay').addEventListener('keydown', e => {
 sound.on = store.get('sound', true) !== false; $('#mute').setAttribute('aria-pressed', sound.on)
 setCalm(calm); lay(); ready(!game.rolls); fit(); document.fonts?.ready.then(fit)
 // for tests: a look at what is going on, without a way to change it
-window.clatterbox = { get now() { return { state, active, game: structuredClone(game), chosen, cursor, turbo, calm, hintOn, said, frames, clock, lid: lid.angle, chain: chain.length, sound: sound.on, audio: sound.state, dice: dice.map(d => ({ value: C.read(d.quaternion).value, flat: C.read(d.quaternion).flat, x: d.position.x, y: d.position.y, z: d.position.z })), tiles: row.list.map(t => ({ n: t.n, up: t.up, angle: t.angle, want: t.want })) } }, get bay() { return bay }, tileAt, toScreen, info: renderer.info, G: { options: G.options, list: G.list, choose: G.choose, daily: G.daily, total: G.total }, cost(n = 20) { const g = renderer.getContext(), p = new Uint8Array(4), t = performance.now(); for (let i = 0; i < n; i++) { renderer.render(scene, camera); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p) } return (performance.now() - t) / n } }
+window.clatterbox = { get now() { return { state, active, game: structuredClone(game), chosen, cursor, turbo, calm, hintOn, said, frames, clock, lid: lid.angle, chain: chain.length, sound: sound.on, audio: sound.state, dice: dice.map(d => ({ value: C.read(d.quaternion).value, flat: C.read(d.quaternion).flat, x: d.position.x, y: d.position.y, z: d.position.z })), tiles: row.list.map(t => ({ n: t.n, up: t.up, angle: t.angle, want: t.want })) } }, get bay() { return bay }, tileAt, toScreen, info: renderer.info, brag, odds, get now2() { return { follow: { ...follow }, jolt, sharp, hold: !!hand?.hold, big: !!play?.big, rate: play?.t / play?.run.time, spin: row.list.map(t => t.spin), lidV: lidMove.v } }, G: { options: G.options, list: G.list, choose: G.choose, daily: G.daily, total: G.total }, cost(n = 20) { const g = renderer.getContext(), p = new Uint8Array(4), t = performance.now(); for (let i = 0; i < n; i++) { renderer.render(scene, camera); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p) } return (performance.now() - t) / n } }
 // a few unseen throws while nothing is happening, so the first real one is worked out without a pause
 for (let i = 0; i < 6; i++) setTimeout(() => { if (state !== 'fly') C.simulate(C.release({ x: 0, z: 5, vx: 20, vz: -70 }, 2)) }, 400 + i * 120)
 requestAnimationFrame(t => { prev = t; frame(t) })
