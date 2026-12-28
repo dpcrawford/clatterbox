@@ -157,7 +157,7 @@ body.calm #bay::before,body.calm #bay .sky,body.calm #bay .shore{transition:none
   <div class="top"><h2 id="ht">How to play</h2><button class="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <p>Roll the dice and flip down tiles that add up to the roll. Keep going until nothing fits. The tiles still standing are your score, and the lowest score wins.</p>
   <dl>
-    <dt>Roll</dt><dd>Press on the box to scoop up the dice, shake them, and let go with a flick. Or press Roll. Hold Roll down to keep shaking, and let go to throw. A harder flick throws harder.</dd>
+    <dt>Roll</dt><dd>Press on the box to scoop up the dice, shake them, and let go with a flick. Or press Roll. Hold Roll down to keep shaking, and let go to throw. A flick sets the direction; however hard you shake, the dice roll out gently.</dd>
     <dt>Flip</dt><dd>Tap tiles that add up to the roll: for an 8 you could flip 8, or 3 and 5, or 1, 2 and 5. Tap a tile again to change your mind, then press Flip.</dd>
     <dt>Hint</dt><dd>Lights up every tile that can still be part of the total. When you may roll one die, it also shows your chance of having a move with one or two.</dd>
     <dt>One die</dt><dd>Once 7, 8, 9 and anything higher are all down, you may roll one die instead of two.</dd>
@@ -433,7 +433,7 @@ THE SOFTWARE.
 // Units are centimetres. The felt is y = 0; +z is towards the player; the tiles stand on a step at the back.
 function makeCore(R) {
 'use strict'
-const W = 24.6, FRONT = 10, RAIL = -4.4, BACK = -10.8, WALL = 2.7, STEP = 1.5, THICK = 1.3, HALF = 1.1, ROUND = .2, G = 981, DT = 1 / 240, KEEP = 2
+const W = 24.6, FRONT = 10, RAIL = -4.4, BACK = -10.8, WALL = 2.7, STEP = 1.5, THICK = 1.3, HALF = 1.1, ROUND = .4, G = 160, DT = 1 / 240, KEEP = 2
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, k) => a + (b - a) * k
 const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
 // the randomness of ordinary throws comes from the browser's own strong source
@@ -458,23 +458,25 @@ function relabel(q, value) { return SAME.filter(s => read(mul(q, s)).value === v
 // hand: { x, z, vx, vz } where the hand lets go and how fast it is moving. When the dice are already being shaken, hand.dice
 // says exactly where each one is and how it is turning, so nothing jumps as they leave. Their angle was made completely random
 // when they were picked up, and a die is the same in all 24 positions, so no way of throwing can favour a number.
-const HOLD = 1.95, HIGH = 4.6 // two dice held this far from the middle of the hand can never touch
+const SLOW = 23, FAST = 46 // cm a second as they leave the hand
+const pace = v => SLOW + (FAST - SLOW) * (1 - Math.exp(-v / 110)) // however hard the flick, the dice are poured out, not hurled
+const HOLD = 1.95, HIGH = 4.6, LOW = 2.6 // two dice held this far from the middle of the hand can never touch
 function release(hand, n, rand = chance) {
   const r = k => (rand() - .5) * 2 * k
   let vx = hand.vx, vz = hand.vz, v = Math.hypot(vx, vz)
   if (v < 1) { vx = r(1); vz = -1; v = Math.hypot(vx, vz) }
-  const go = clamp(v, 38, 125); vx *= go / v; vz *= go / v
+  const go = hand.eased ? v : pace(v); vx *= go / v; vz *= go / v
   const x = clamp(hand.x, -W / 2 + 3.9, W / 2 - 3.9), z = clamp(hand.z, RAIL + 3.9, FRONT - 3.9), a = rand() * Math.PI * 2, out = []
   for (let i = 0; i < n; i++) {
     const s = n < 2 ? 0 : i ? -HOLD : HOLD, h = hand.dice?.[i], k = 1 + r(.1), w = h?.w || { x: r(6), y: r(6), z: r(6) }
     // a thrown die turns over about as fast as it travels, plus whatever the hand gave it
-    out.push({ p: h ? h.p : { x: x + Math.cos(a) * s, y: HIGH, z: z + Math.sin(a) * s }, q: h ? h.q : anyTurn(rand), v: { x: vx * k + r(5), y: 6 + go * .16 + r(8), z: vz * k + r(5) }, w: { x: vz * .35 + w.x * .8 + r(3), y: w.y * .8 + r(3), z: -vx * .35 + w.z * .8 + r(3) } })
+    out.push({ p: h ? h.p : { x: x + Math.cos(a) * s, y: LOW, z: z + Math.sin(a) * s }, q: h ? h.q : anyTurn(rand), v: { x: vx * k + r(3), y: r(2), z: vz * k + r(3) }, w: { x: vz * .65 + w.x * .25 + r(2), y: w.y * .25 + r(2), z: -vx * .65 + w.z * .25 + r(2) } })
   }
   return out
 }
 // Run a throw to the end and write down everything that happens. The game then plays this back.
 function simulate(starts, tune = {}) {
-  const P = { felt: .6, bounce: .55, wood: .65, slip: .03, plastic: .2, ...tune }, world = new R.World({ x: 0, y: -G, z: 0 }); world.timestep = DT; world.queryPipeline.update = () => {} // no ray casts are used, and skipping this is far cheaper
+  const P = { felt: .28, bounce: .15, wood: .45, slip: 0, plastic: .05, ...tune }, world = new R.World({ x: 0, y: -G, z: 0 }); world.timestep = DT; world.queryPipeline.update = () => {} // no ray casts are used, and skipping this is far cheaper
   const kind = new Map(), Min = R.CoefficientCombineRule.Min, Avg = R.CoefficientCombineRule.Average
   const Max = R.CoefficientCombineRule.Max // the felt grips; the wood and the other die are slippery
   const plane = (name, nx, ny, nz, x, y, z, f, b) => { const c = world.createCollider(new R.ColliderDesc(new R.HalfSpace({ x: nx, y: ny, z: nz })).setTranslation(x, y, z).setFriction(f).setRestitution(b).setFrictionCombineRule(name === 'felt' ? Max : Min).setRestitutionCombineRule(Min)); kind.set(c.handle, name) }
@@ -482,8 +484,8 @@ function simulate(starts, tune = {}) {
   plane('felt', 0, 1, 0, 0, 0, 0, P.felt, P.bounce); plane('wood', 0, 0, 1, 0, 0, RAIL, P.slip, P.wood); plane('wood', 0, 0, -1, 0, 0, FRONT, P.slip, P.wood)
   plane('wood', 1, 0, 0, -W / 2, 0, 0, P.slip, P.wood); plane('wood', -1, 0, 0, W / 2, 0, 0, P.slip, P.wood); plane('air', 0, -1, 0, 0, 9, 0, 0, 0)
   const dice = starts.map(s => {
-    const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(s.p.x, s.p.y, s.p.z).setRotation(s.q).setLinvel(s.v.x, s.v.y, s.v.z).setAngvel(s.w).setCcdEnabled(true).setAngularDamping(.1).setLinearDamping(.05))
-    const c = world.createCollider(R.ColliderDesc.roundCuboid(HALF - ROUND, HALF - ROUND, HALF - ROUND, ROUND).setDensity(1).setFriction(P.plastic).setRestitution(.6).setFrictionCombineRule(Avg).setRestitutionCombineRule(Avg), b)
+    const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(s.p.x, s.p.y, s.p.z).setRotation(s.q).setLinvel(s.v.x, s.v.y, s.v.z).setAngvel(s.w).setCcdEnabled(true).setAngularDamping(.05).setLinearDamping(.05))
+    const c = world.createCollider(R.ColliderDesc.roundCuboid(HALF - ROUND, HALF - ROUND, HALF - ROUND, ROUND).setDensity(1).setFriction(P.plastic).setRestitution(.3).setFrictionCombineRule(Avg).setRestitutionCombineRule(Avg), b)
     kind.set(c.handle, 'dice'); return { b, c, v: s.v, heard: -1 }
   })
   const frames = dice.map(() => []), hits = []; let quiet = 0, step = 0, high = 0
@@ -519,7 +521,7 @@ function judge(last) {
   for (const d of last) if (read(d.q).flat < .995) return 'leaning'
   return ''
 }
-return { W, FRONT, RAIL, BACK, WALL, STEP, THICK, HALF, ROUND, DT, clamp, mix, rng, chance, mul, turn, conj, anyTurn, FACES, read, relabel, SAME, HOLD, HIGH, release, simulate, judge }
+return { W, FRONT, RAIL, BACK, WALL, STEP, THICK, HALF, ROUND, DT, clamp, mix, rng, chance, mul, turn, conj, anyTurn, FACES, read, relabel, SAME, HOLD, HIGH, LOW, pace, release, simulate, judge }
 }
 if (typeof module !== 'undefined') module.exports = makeCore
 </script>
@@ -891,7 +893,7 @@ return {
   sleep(v) { if (ctx) v ? ctx.suspend() : ctx.resume() },
   burn(dt) { if (!live()) return; snap -= dt; if (snap < 0) { snap = .25 + Math.random() * Math.random() * 3.2; const v = .02 + Math.random() * .05; puff(1200 + Math.random() * 3200, v, .012 + Math.random() * .03, 2); if (Math.random() < .25) puff(420, v * 1.4, .07, 1) } },
   rattle(v, x = 0) { if (live() && !crowded()) from(x, () => { const f = 1500 + Math.random() * 900; tone(f, .1 * v, .035, 'triangle'); tone(f * 2.3, .05 * v, .02); puff(3400, .1 * v, .012) }) },
-  hit(kind, force, x = 0) { if (live() && !crowded()) from(x, () => { const v = Math.min(1, force / 125) ** .8
+  hit(kind, force, x = 0) { if (live() && !crowded()) from(x, () => { const v = Math.min(1, force / 80) ** .9
     if (kind === 'dice') { tone(2150 + Math.random() * 300, .22 * v, .045, 'triangle'); puff(4200, .2 * v, .014) }
     else if (kind === 'felt') { tone(150, .5 * v, .08, 'triangle'); puff(420 + 420 * v, .34 * v, .045, .7); tone(1250, .035 * v, .025) }
     else wood(300 + 60 * v, .55 * v, .11, .25 + .4 * v)
@@ -1211,19 +1213,21 @@ function setDice(n) { if (state !== 'roll' || cpu() || !G.mayRollOne(game.up) ||
 let hand = null, play = null
 const inPlay = () => game.dice === 1 && G.mayRollOne(game.up) ? 1 : 2
 const SIDE = W / 2 - 3.9, NEAR = RAIL + 3.9, FAR = FRONT - 3.9 // how far the hand can move without a die touching the wood
+const POUR = .17 // seconds for the hand to dip to the felt and tip the dice out
 const LIFT = .16 // seconds to pick the dice up; by then each one has been turned to a completely random angle
 function scoop() {
-  hand = { x: clamp(dice[0].position.x, -SIDE, SIDE), z: clamp(dice[0].position.z, NEAR, FAR), y: HALF, vx: 0, vz: 0, tx: 0, tz: 4, spin: 6, wild: 0, orbit: C.chance() * 6.28, trail: [], t: 0, dir: [0, 0], flick: null, hold: false, side: 0, style: { hard: 80, wide: 1 },
+  hand = { x: clamp(dice[0].position.x, -SIDE, SIDE), z: clamp(dice[0].position.z, NEAR, FAR), y: HALF, vx: 0, vz: 0, tx: 0, tz: 4, spin: 6, wild: 0, orbit: C.chance() * 6.28, aim: [], t: 0, dir: [0, 0], flick: null, pour: 0, hold: false, side: 0, style: { hard: 80, wide: 1 },
     dice: dice.map(d => ({ from: d.position.clone(), q0: d.quaternion.clone(), q1: new T.Quaternion().copy(C.anyTurn()), roll: new T.Quaternion(), axis: new T.Vector3(), seed: C.chance() * 6.28 })) }
   slide[0] = slide[1] = null
 }
 function shake(dt) { // dice jumbling in a closed hand, never through each other
-  const h = hand, x0 = h.x, z0 = h.z; h.t += dt
+  const h = hand, x0 = h.x, z0 = h.z; h.t += dt; if (h.pour) { h.pour += dt; const e = Math.min(1, h.pour / POUR * 2) * 30 / 620; // the spring settles at exactly the speed of the throw
+    h.tx = h.x + h.flick[0] * e; h.tz = h.z + h.flick[1] * e }
   // a hand full of dice has weight: it lags behind the pointer, swings a little past, and knocks at the edge of its reach
   for (let left = dt; left > 1e-6; left -= .004) { const s = Math.min(.004, left); h.vx += ((h.tx - h.x) * 620 - h.vx * 30) * s; h.vz += ((h.tz - h.z) * 620 - h.vz * 30) * s; h.x += h.vx * s; h.z += h.vz * s; if (Math.abs(h.x) > SIDE) { h.x = clamp(h.x, -SIDE, SIDE); h.vx *= -.3 } if (h.z < NEAR || h.z > FAR) { h.z = clamp(h.z, NEAR, FAR); h.vz *= -.3 } }
-  const dx = h.x - x0, dz = h.z - z0; h.y += (C.HIGH - h.y) * (1 - Math.exp(-dt * 16))
-  const v = Math.hypot(dx, dz) / Math.max(dt, .001), turned = dx * h.dir[0] + dz * h.dir[1] < 0; h.trail.push([clock, h.x, h.z]); while (h.trail.length > 2 && clock - h.trail[0][0] > .09) h.trail.shift()
-  h.spin += (Math.min(22, 5 + v * .18) - h.spin) * Math.min(1, dt * 8); if (v > 8 && turned || Math.random() < dt * Math.min(16, v * .12)) { sound.rattle(clamp(v / 90, .25, 1), h.x); if (v > 45) buzz(5) } if (v > 2) h.dir = [dx, dz]; h.wild += (Math.min(1, v / 90) - h.wild) * Math.min(1, dt * 7)
+  const dx = h.x - x0, dz = h.z - z0; h.y += ((h.pour ? C.LOW : C.HIGH) - h.y) * (1 - Math.exp(-dt * (h.pour ? 20 : 16)))
+  const v = Math.hypot(dx, dz) / Math.max(dt, .001), turned = dx * h.dir[0] + dz * h.dir[1] < 0; 
+  h.spin += ((h.pour ? 4 : Math.min(22, 5 + v * .18)) - h.spin) * Math.min(1, dt * (h.pour ? 14 : 8)); if (v > 8 && turned || Math.random() < dt * Math.min(16, v * .12)) { sound.rattle(clamp(v / 90, .25, 1), h.x); if (v > 45) buzz(5) } if (v > 2) h.dir = [dx, dz]; h.wild += ((h.pour ? 0 : Math.min(1, v / 90)) - h.wild) * Math.min(1, dt * (h.pour ? 24 : 7))
   h.orbit += h.spin * .3 * dt; const n = inPlay(), lift = Math.min(1, h.t / LIFT), soft = lift * lift * (3 - 2 * lift), r = n > 1 ? C.HOLD : 0
   for (let i = 0; i < n; i++) { const d = h.dice[i], a = h.orbit + i * Math.PI; V.set(h.x + Math.cos(a) * r, h.y + Math.sin(h.t * (15 + i * 4) + i * 3) * (.2 + h.wild * .7), h.z + Math.sin(a) * r); dice[i].position.lerpVectors(d.from, V, soft)
     d.axis.set(Math.sin(h.t * 1.7 + d.seed), Math.cos(h.t * 2.3 + d.seed * 2), Math.sin(h.t * 1.1 + 4 + d.seed)).normalize(); d.roll.premultiply(Q.setFromAxisAngle(d.axis, h.spin * dt)); dice[i].quaternion.slerpQuaternions(d.q0, d.q1, soft).premultiply(d.roll) }
@@ -1231,12 +1235,15 @@ function shake(dt) { // dice jumbling in a closed hand, never through each other
 function letGo(flick) {
   let vx, vz; const h = hand, n = inPlay()
   if (h.flick) [vx, vz] = h.flick
-  else if (flick) { const a = h.trail[0], b = h.trail.at(-1), t = Math.max(.03, b[0] - a[0]); vx = (b[1] - a[1]) / t; vz = (b[2] - a[2]) / t } else { const turn = (C.chance() - .5) * h.style.wide, hard = h.style.hard * (.8 + C.chance() * .45); vx = Math.sin(turn) * hard; vz = -Math.cos(turn) * hard }
-  if (h.t < LIFT) { h.flick = [vx, vz]; h.auto = LIFT; state = 'auto'; return refresh() } // a very quick flick: finish picking them up first
+  else if (flick) { const a = h.aim[0], b = h.aim.at(-1), t = Math.max(.03, (flick - a[0]) / 1000); // where the finger was going, not where the hand was swinging
+    vx = (b[1] - a[1]) / t; vz = (b[2] - a[2]) / t } else { const turn = (C.chance() - .5) * h.style.wide, hard = h.style.hard * (.8 + C.chance() * .45); vx = Math.sin(turn) * hard; vz = -Math.cos(turn) * hard }
+  if (!h.pour) { // however wild the shake, the dice are then tipped out low and easy
+    const v = Math.hypot(vx, vz) || 1, ease = C.pace(v) / v; h.flick = [vx * ease, vz * ease]; h.pour = 1e-6; h.hold = false; h.auto = Math.max(LIFT, h.t) + (calm ? .06 : POUR); state = 'auto'; return refresh()
+  }
   const began = performance.now()
   // the throw starts exactly where the dice are in the hand, turning as they are turning
   const from = dice.slice(0, n).map((d, i) => { const { x, y, z } = d.position, q = d.quaternion, w = h.dice[i].axis; return { p: { x, y, z }, q: { x: q.x, y: q.y, z: q.z, w: q.w }, w: { x: w.x * h.spin, y: w.y * h.spin, z: w.z * h.spin } } })
-  const go = () => C.simulate(C.release({ x: h.x, z: h.z, vx, vz, dice: from }, n)); let run = go(), same = run.last.map(() => ({ x: 0, y: 0, z: 0, w: 1 }))
+  const go = () => C.simulate(C.release({ x: h.x, z: h.z, vx, vz, eased: true, dice: from }, n)); let run = go(), same = run.last.map(() => ({ x: 0, y: 0, z: 0, w: 1 }))
   if (game.kind === 'daily' && !run.fault) { // of a few throws, take the one whose numbers need the least turning
     const plan = G.daily(game.date, game.rolls, n), fit = r => r.last.map((l, i) => C.relabel(l.q, plan[i])), least = l => Math.min(...l.map(q => Math.abs(q.w))); same = fit(run)
     for (let i = 0; i < 3 && least(same) < .99 && performance.now() - began < 14; i++) { const r = go(); if (r.fault) continue; const f = fit(r); if (least(f) > least(same) + .01) { run = r; same = f } }
@@ -1249,9 +1256,9 @@ function letGo(flick) {
 }
 const A = new T.Vector3(), B = new T.Vector3(), QA = new T.Quaternion(), QB = new T.Quaternion()
 function fly(dt) {
-  const p = play, { run } = p; p.t += dt * (p.big ? mix(1, .4, clamp((p.t / run.time - .45) / .2, 0, 1)) : 1); const at = Math.min(p.t / run.every, run.frames[0].length / 7 - 1), i = Math.floor(at), f = at - i, ease = clamp(p.t / Math.min(.2, run.time / 2), 0, 1)
+  const p = play, { run } = p; p.t += dt * (p.big ? mix(1, .65, clamp((p.t / run.time - .45) / .2, 0, 1)) : 1); const at = Math.min(p.t / run.every, run.frames[0].length / 7 - 1), i = Math.floor(at), f = at - i, ease = clamp(p.t / Math.min(.2, run.time / 2), 0, 1)
   while (p.hit < run.hits.length && run.hits[p.hit].t <= p.t) { const h = run.hits[p.hit++]; if (p.t - h.t > .1) continue
-    sound.hit(h.what, h.force, h.x); if (h.force > 45) { buzz(Math.min(18, h.force / 8)); if (!calm) jolt = Math.max(jolt, Math.min(.42, h.force / 420)) }
+    sound.hit(h.what, h.force, h.x); if (h.force > 30) buzz(Math.min(12, h.force / 7))
     if (h.what === 'wood' && h.z < RAIL + 2) knock(h.x, h.force * .035 * (h.y > C.STEP ? 1.5 : 1), 2.6) }
   for (let d = 0; d < p.n; d++) { const F = run.frames[d], a = i * 7, b = Math.min(a + 7, F.length - 7); A.fromArray(F, a); B.fromArray(F, b); A.lerp(B, f); QA.fromArray(F, a + 3); QB.fromArray(F, b + 3); QA.slerp(QB, f).multiply(Q.identity().slerp(p.same[d], ease)); dice[d].position.copy(A); dice[d].quaternion.copy(QA) }
   if (p.t >= run.time) landed()
@@ -1373,7 +1380,7 @@ function under(e) { // the standing tile under the pointer, with a little room t
   let best = 0, near = 1e9; for (const t of row.list) { if (!(game.up >> t.n - 1 & 1)) continue; const [x, y0] = toScreen(t.x, C.STEP, RAIL - .5), [, y1] = toScreen(t.x, C.STEP + looks.TALL, RAIL - .5), [x2] = toScreen(t.x + row.pitch / 2, C.STEP + 2, RAIL - .5), d = Math.abs(e.clientX - x); if (d < x2 - x + 6 && e.clientY > y1 - 12 && e.clientY < y0 + 16 && d < near) { near = d; best = t.n } } return best
 }
 function onLid(e) { ray.setFromCamera(P2.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera); return ray.intersectObject(boxGroup, true).length > 0 }
-const aimHand = e => { const [x, z] = onPlane(e, C.HIGH); hand.tx = clamp(x, -W / 2 + 3.9, W / 2 - 3.9); hand.tz = clamp(z, RAIL + 3.9, FRONT - 3.9) }
+const aimHand = e => { const [x, z] = onPlane(e, C.HIGH), l = hand.aim; l.push([e.timeStamp, x, z]); while (l.length > 2 && e.timeStamp - l[0][0] > 90) l.shift(); hand.tx = clamp(x, -4.5, 4.5); hand.tz = clamp(z, 5, FAR) }
 canvas.addEventListener('pointerdown', e => {
   sound.start(); if (e.button > 0 || pointer.id !== null) return
   if (callEnd && state !== 'end') hush()
@@ -1387,7 +1394,7 @@ canvas.addEventListener('pointermove', e => {
   if (state === 'hand' && e.pointerId === pointer.id) { pointer.far = Math.max(pointer.far, Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y)); return aimHand(e) }
   if (e.pointerType === 'mouse') canvas.className = state === 'pick' && !cpu() ? (under(e) ? 'tap' : '') : state === 'roll' && !cpu() ? 'grab' : state === 'shut' && onLid(e) ? 'tap' : ''
 })
-canvas.addEventListener('pointerup', e => { if (e.pointerId !== pointer.id) return; pointer.id = null; canvas.className = ''; if (state !== 'hand') return; if (pointer.far < 10 && hand.t < .35) { state = 'auto'; hand.auto = hand.t + (calm ? .1 : .5); refresh() } else letGo(true) })
+canvas.addEventListener('pointerup', e => { if (e.pointerId !== pointer.id) return; pointer.id = null; canvas.className = ''; if (state !== 'hand') return; if (pointer.far < 10 && hand.t < .35) { state = 'auto'; hand.auto = hand.t + (calm ? .1 : .5); refresh() } else letGo(e.timeStamp) })
 function putBack() { if (state !== 'hand') return; pointer.id = null; hand = null; state = 'roll'; dice.slice(0, inPlay()).forEach((d, i) => rest(i, game.poses && !outside(game.poses[i].p) ? game.poses[i] : i ? clear(REST[1], (game.poses?.[0] || REST[0]).p) : REST[0])); say('Shake the dice, or press Roll'); refresh() }
 canvas.addEventListener('pointercancel', e => { if (e.pointerId === pointer.id) putBack() })
 canvas.addEventListener('contextmenu', e => e.preventDefault())
@@ -1466,7 +1473,7 @@ function frame(now) {
     const dt = real * (cpu() ? turbo : 1); clock += dt; if (callEnd && clock > callEnd) hush()
     for (;;) { let i = -1; chain.forEach((c, j) => { if (c.at <= clock && (i < 0 || c.at < chain[i].at)) i = j }); if (i < 0) break; const [c] = chain.splice(i, 1); c.f() }
     if (state === 'hand') shake(dt)
-    else if (state === 'auto') { if (!hand.flick) { const h = hand, back = !h.hold && h.auto - h.t < .13, wide = h.style.swing || 3; h.tx = calm ? 0 : back ? h.side : Math.sin(h.t * 24) * wide; h.tz = back ? 6.1 : calm ? 5 : 4.8 + Math.cos(h.t * 17) * wide / 3 } shake(dt); if (!hand.hold && hand.t >= hand.auto) letGo(false) }
+    else if (state === 'auto') { if (!hand.flick) { const h = hand, back = !h.hold && h.auto - h.t < .13, wide = h.style.swing || 3; h.tx = calm ? 0 : back ? h.side : Math.sin(h.t * 24) * wide; h.tz = back ? FAR : calm ? 5 : 4.8 + Math.cos(h.t * 17) * wide / 3 } shake(dt); if (!hand.hold && hand.t >= hand.auto) letGo(false) }
     else if (state === 'fly') fly(dt)
     slide.forEach((s, i) => { if (!s || state === 'hand' || state === 'auto') return; s.t = Math.min(1, s.t + dt / .4); const k = s.t * s.t * (3 - 2 * s.t); dice[i].position.lerpVectors(s.p, V.copy(s.to.p), k); dice[i].position.y += Math.sin(k * Math.PI) * 4.5; dice[i].quaternion.slerpQuaternions(s.q, Q.copy(s.to.q), k); if (s.t >= 1) slide[i] = null })
     moveTiles(dt, t); moveLid(dt); moveBits(dt); sound.burn(real)
