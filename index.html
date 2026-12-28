@@ -138,6 +138,7 @@ body.calm #bay::before,body.calm #bay .sky,body.calm #bay .shore{transition:none
     <div id="names" data-for="pass"></div>
     <fieldset data-for="cpu pass"><legend>Rounds</legend><label><input type="radio" name="rounds" value="1"><span>1</span></label><label><input type="radio" name="rounds" value="3" checked><span>3</span></label><label><input type="radio" name="rounds" value="5"><span>5</span></label></fieldset>
     <fieldset data-for="solo cpu pass"><legend>Box</legend><label><input type="radio" name="tiles" value="9" checked><span>9 tiles<small>The classic</small></span></label><label><input type="radio" name="tiles" value="12"><span>12 tiles<small>Expert, very hard to shut</small></span></label></fieldset>
+    <fieldset data-for="solo cpu pass"><legend>Level</legend><label><input type="radio" name="level" value="normal" checked><span>Normal<small>Totals and hints</small></span></label><label><input type="radio" name="level" value="hard"><span>Hard<small>No totals, flips are final</small></span></label></fieldset>
     <p id="best"></p>
     <button class="main">Start</button>
   </form>
@@ -160,6 +161,7 @@ body.calm #bay::before,body.calm #bay .sky,body.calm #bay .shore{transition:none
     <dt>Roll</dt><dd>Press on the box to scoop up the dice, shake them, and let go with a flick. Or press Roll. Hold Roll down to keep shaking, and let go to throw. A flick sets the direction; however hard you shake, the dice roll out gently.</dd>
     <dt>Flip</dt><dd>Tap tiles that add up to the roll: for an 8 you could flip 8, or 3 and 5, or 1, 2 and 5. Tap a tile again to change your mind, then press Flip.</dd>
     <dt>Hint</dt><dd>Lights up every tile that can still be part of the total. When you may roll one die, it also shows your chance of having a move with one or two.</dd>
+    <dt>Hard</dt><dd>You add up the dice yourself. No totals or hints are shown, and a tile goes down the moment you tap it and stays down. A tile that cannot be part of the roll will not go. Hard boxes keep their own record.</dd>
     <dt>One die</dt><dd>Once 7, 8, 9 and anything higher are all down, you may roll one die instead of two.</dd>
     <dt>Shut the box</dt><dd>Flip every tile and you score 0. With 9 tiles, perfect play does it about one time in ten. With 12 it is about one in two hundred.</dd>
     <dt>Leaning dice</dt><dd>If a die ends up tilted or on top of the other, the roll does not count and the dice are thrown again.</dd>
@@ -590,20 +592,20 @@ function daily(date, turn, dice) { const die = stream(date); let pair; for (let 
 const dateOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 // ---------- a game ----------
-// kind: 'solo', 'daily', 'cpu' or 'pass'
-const fresh = o => ({ v: 1, kind: o.kind, tiles: o.tiles, rounds: o.rounds, players: o.players.map(p => ({ name: p.name, ...(p.cpu ? { cpu: p.cpu } : {}) })), date: o.kind === 'daily' ? o.date : null, replay: !!o.replay, round: 0, turn: 0, up: full(o.tiles), roll: null, dice: 2, rolls: 0, poses: null, ended: null, scores: o.players.map(() => []), over: false })
+// kind: 'solo', 'daily', 'cpu' or 'pass'. In a hard game tiles go down one at a time: part is what is already down for this roll
+const fresh = o => ({ v: 1, kind: o.kind, tiles: o.tiles, rounds: o.rounds, players: o.players.map(p => ({ name: p.name, ...(p.cpu ? { cpu: p.cpu } : {}) })), date: o.kind === 'daily' ? o.date : null, replay: !!o.replay, hard: !!o.hard && o.kind !== 'daily', part: 0, round: 0, turn: 0, up: full(o.tiles), roll: null, dice: 2, rolls: 0, poses: null, ended: null, scores: o.players.map(() => []), over: false })
 const sum = r => r.reduce((a, b) => a + b, 0)
-function rolled(g, dice, poses) { g.roll = dice; g.poses = poses; g.rolls++; const r = sum(dice); if (!options(g.up, r).length) end(g, why(g.up, r)); return g }
+function rolled(g, dice, poses) { g.part = 0; g.roll = dice; g.poses = poses; g.rolls++; const r = sum(dice); if (!options(g.up, r).length) end(g, why(g.up, r)); return g }
 function flip(g, tiles) {
   if (!g.roll || g.ended || (tiles & ~g.up) || total(tiles) !== sum(g.roll)) return false
-  g.up ^= tiles; g.roll = null; if (!g.up) end(g, ''); return true
+  g.up ^= tiles; g.roll = null; g.part = 0; if (!g.up) end(g, ''); return true
 }
 function end(g, reason) { g.ended = { score: total(g.up), why: reason }; g.scores[g.turn].push(g.ended.score) }
 function advance(g) { // the next player, the next round, or the end
   if (!g.ended) return
   if (++g.turn >= g.players.length) { g.turn = 0; g.round++ }
   if (g.round >= g.rounds) { g.over = true; g.round = g.rounds - 1; g.turn = g.players.length - 1; return }
-  Object.assign(g, { up: full(g.tiles), roll: null, dice: 2, rolls: 0, poses: null, ended: null })
+  Object.assign(g, { up: full(g.tiles), part: 0, roll: null, dice: 2, rolls: 0, poses: null, ended: null })
 }
 const totals = g => g.scores.map(sum)
 const winners = g => { const t = totals(g), m = Math.min(...t); return t.map((v, i) => v === m ? i : -1).filter(i => i >= 0) }
@@ -615,6 +617,7 @@ function trusted(g) { // a saved game is only used if it makes sense
     if (g.roll && !(g.roll.length >= 1 && g.roll.length <= 2 && g.roll.every(v => v >= 1 && v <= 6 && Number.isInteger(v)))) return false
     if (g.roll && !(g.poses?.length === 2 && g.poses.every(p => ['x', 'y', 'z'].every(k => Number.isFinite(p.p[k])) && ['x', 'y', 'z', 'w'].every(k => Number.isFinite(p.q[k]))))) return false
     if (g.roll && !g.ended && !options(g.up, sum(g.roll)).length || !g.up && !g.ended) return false
+    if (g.part && !(g.hard && g.roll && !g.ended && Number.isInteger(g.part) && useful(g.up, sum(g.roll), g.part))) return false
     if (g.kind === 'daily' && !/^\d{4}-\d\d-\d\d$/.test(g.date)) return false
     return g.scores.length === n && g.scores.every((s, i) => s.length === g.round + (i < g.turn || i === g.turn && !!g.ended ? 1 : 0) && s.every(v => v >= 0 && v <= 78))
   } catch { return false }
@@ -1140,11 +1143,13 @@ const hush = () => { $('#call').classList.remove('show'); callEnd = 0 }
 const PIP = { 1: [[12, 12]], 2: [[7, 7], [17, 17]], 3: [[7, 7], [12, 12], [17, 17]], 4: [[7, 7], [17, 7], [7, 17], [17, 17]], 5: [[7, 7], [17, 7], [12, 12], [7, 17], [17, 17]], 6: [[7, 6.5], [7, 12], [7, 17.5], [17, 6.5], [17, 12], [17, 17.5]] }
 const faceSvg = (v, i) => `<svg viewBox="0 0 24 24"><rect x="1" y="1" width="22" height="22" rx="5" fill="${i ? '#b32c20' : '#f8edd6'}"/>${PIP[v].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.300" fill="${i ? '#fbeecf' : '#23140d'}"/>`).join('')}</svg>`
 const say = t => { if (said !== t) { said = t; $('#hint').textContent = t } }
-function record(n = game.tiles) { const s = store.get('stats', {})[n]; return s && s.n > 0 ? s : null }
+const box = (n = game.tiles, hard = game.hard) => hard ? n + 'h' : n // hard boxes have their own records
+const standing = () => game.hard ? game.up & ~chosen : game.up
+function record(n = box()) { const s = store.get('stats', {})[n]; return s && s.n > 0 ? s : null }
 function showScore() {
   const s = $('#score'), t = G.totals(game), solo = game.players.length < 2; s.classList.toggle('many', game.players.length > 2)
-  if (solo) { const r = record(); s.innerHTML = `<div class="chip on" style="--c:${css(0)}"><i></i><b>Still standing</b><strong>${G.total(game.up)}</strong><small>${game.kind === 'daily' ? `Daily box, ${nice(game.date)}${game.replay ? ' (practice)' : ''}` : r ? `Your best is ${r.best}` : `${game.tiles} tiles, lowest wins`}</small></div>` }
-  else s.innerHTML = game.players.map((p, i) => `<div class="chip ${i === game.turn && !game.over ? 'on' : ''}" style="--c:${css(i)}"><i></i><b>${esc(p.name)}</b><strong>${t[i]}</strong><small>${i === game.turn && !game.ended ? `Up: ${G.total(game.up)}` : game.scores[i].length ? `Last: ${game.scores[i].at(-1)}` : 'Waiting'}</small></div>`).join('')
+  if (solo) { const r = record(); s.innerHTML = `<div class="chip on" style="--c:${css(0)}"><i></i><b>${game.hard ? 'Hard box' : 'Still standing'}</b><strong>${game.hard && !game.ended ? '' : G.total(game.up)}</strong><small>${game.kind === 'daily' ? `Daily box, ${nice(game.date)}${game.replay ? ' (practice)' : ''}` : r ? `Your best is ${r.best}` : `${game.tiles} tiles, lowest wins`}</small></div>` }
+  else s.innerHTML = game.players.map((p, i) => `<div class="chip ${i === game.turn && !game.over ? 'on' : ''}" style="--c:${css(i)}"><i></i><b>${esc(p.name)}</b><strong>${t[i]}</strong><small>${i === game.turn && !game.ended ? game.hard ? 'Playing' : `Up: ${G.total(game.up)}` : game.scores[i].length ? `Last: ${game.scores[i].at(-1)}` : 'Waiting'}</small></div>`).join('')
 }
 function deck() { // the panel at the bottom always says what is happening and offers the one thing to do next
   const go = $('#go'), bot = !!cpu(), r = rolledSum(), left = r - G.total(chosen); let text = '', off = false, one = false
@@ -1154,24 +1159,26 @@ function deck() { // the panel at the bottom always says what is happening and o
   else if (bot) { text = turbo > 1 ? 'Speeding up' : 'Speed up'; off = turbo > 1 }
   else if (state === 'roll') { one = G.mayRollOne(game.up); text = one ? (game.dice === 1 ? 'Roll one die' : 'Roll two dice') : 'Roll the dice' }
   else if (hand?.hold) text = 'Let go to throw'
+  else if (state === 'pick' && game.hard) { off = true; text = 'Tap tiles to flip' }
   else if (state === 'pick') { off = left !== 0; text = chosen ? (off ? `${left} to go` : `Flip ${G.and(G.list(chosen))}`) : 'Choose tiles' }
   else { off = true; text = state === 'flip' ? 'Down they go' : state === 'reset' ? 'Setting up' : state === 'shutting' ? 'Shutting' : state === 'opening' ? 'Opening' : 'Rolling' }
   go.textContent = text; go.disabled = off; $('#count').hidden = !one || busy
   $$('#count button').forEach(b => { const on = +b.dataset.n === game.dice; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1 })
-  $('#bulb').hidden = bot || state === 'shut' || state === 'over'; $('#bulb').setAttribute('aria-pressed', hintOn)
-  $('#sum').innerHTML = game.roll && state !== 'over' ? game.roll.map(faceSvg).join('') + `<b>${r}</b>` : ''
+  $('#bulb').hidden = bot || game.hard || state === 'shut' || state === 'over'; $('#bulb').setAttribute('aria-pressed', hintOn)
+  $('#sum').innerHTML = game.roll && state !== 'over' ? game.roll.map(faceSvg).join('') + (game.hard ? '' : `<b>${r}</b>`) : ''
 }
 function advice() {
   const r = rolledSum(), left = r - G.total(chosen), bot = cpu()
-  if (bot) return say(`${me().name} rolled ${r}`)
+  if (bot) return say(game.hard ? `${me().name} rolled` : `${me().name} rolled ${r}`)
+  if (game.hard) return say(chosen ? 'Not there yet. Flip another.' : 'Flip tiles that match the dice. Every flip is final.')
   if (!chosen) return say(`You rolled ${r}. Choose tiles that add up to ${r}.`)
   if (!left) return say(`${G.list(chosen).join(' + ')} = ${r}`)
   if (!G.useful(game.up, r, chosen)) return say(`${G.and(G.list(chosen))} chosen, but nothing here makes the other ${left}. Tap a tile to put it back.`)
   say(`${G.and(G.list(chosen))} chosen, ${left} to go`)
 }
 function lights() { // which tiles glow, and which step back
-  const pick = state === 'pick' && !cpu(), fit = pick && hintOn ? G.useful(game.up, rolledSum(), chosen) : 0
-  for (const t of row.list) { const b = 1 << t.n - 1; t.want = chosen & b ? 1 : fit & b ? 2 : 0; t.faint = pick && hintOn && !(chosen & b) && !(fit & b) && !!(game.up & b); t.cursor = pick && cursor === t.n }
+  const pick = state === 'pick' && !cpu(), hint = hintOn && !game.hard, fit = pick && hint ? G.useful(game.up, rolledSum(), chosen) : 0
+  for (const t of row.list) { const b = 1 << t.n - 1; t.want = chosen & b && !game.hard ? 1 : fit & b ? 2 : 0; t.faint = pick && hint && !(chosen & b) && !(fit & b) && !!(game.up & b); t.cursor = pick && cursor === t.n }
 }
 const refresh = () => { lights(); deck(); showScore() }
 
@@ -1188,13 +1195,13 @@ function dicePlaces(now) { // the red die waits on the table while one die is in
 const outside = p => p.z > FRONT || Math.abs(p.x) > W / 2, clear = (pose, p) => Math.hypot(pose.p.x - p.x, pose.p.z - p.z) > 3.4 ? pose : { ...pose, p: { ...pose.p, x: p.x > 0 ? p.x - 4.5 : p.x + 4.5 } }
 function lay() { // put everything where the saved game says it is
   if (row?.list.length !== game.tiles) { row?.free(); row = looks.tiles(boxGroup, game.tiles) }
-  for (const t of row.list) { const up = game.up >> t.n - 1 & 1; t.angle = up ? 0 : DOWN; t.spin = 0; t.falling = false; t.up = !!up; t.dim = up ? 0 : 1; t.want = 0; t.wait = 0 }
+  for (const t of row.list) { const up = (game.up & ~(game.part || 0)) >> t.n - 1 & 1; t.angle = up ? 0 : DOWN; t.spin = 0; t.falling = false; t.up = !!up; t.dim = up ? 0 : 1; t.want = 0; t.wait = 0 }
   lidTo(game.ended && !game.up ? 0 : lid.OPEN, true); dicePlaces(true); slide[0] = slide[1] = null
 }
 function odds(n) { // how many of the possible rolls would leave you a move
   let fit = 0; const all = n > 1 ? 36 : 6; for (let i = 0; i < all; i++) if (G.options(game.up, n > 1 ? i % 6 + 1 + Math.floor(i / 6) + 1 : i + 1).length) fit++; return Math.round(fit / all * 100)
 }
-const rollLine = () => G.mayRollOne(game.up) ? (hintOn ? `Chance of a move: one die ${odds(1)}%, two dice ${odds(2)}%` : 'One die or two? Then roll.') : game.rolls ? 'Roll again' : store.get('thrown', 0) < 2 ? 'Drag on the box to shake the dice, then flick. Or press Roll.' : 'Shake the dice, or hold Roll'
+const rollLine = () => G.mayRollOne(game.up) ? (hintOn && !game.hard ? `Chance of a move: one die ${odds(1)}%, two dice ${odds(2)}%` : 'One die or two? Then roll.') : game.rolls ? 'Roll again' : store.get('thrown', 0) < 2 ? 'Drag on the box to shake the dice, then flick. Or press Roll.' : 'Shake the dice, or hold Roll'
 function ready(first) {
   chosen = 0; chain = []; turbo = 1; play = null; hand = null
   if (game.ended) { state = game.up ? 'end' : 'shut'; say(game.up ? endLine() : shutLine()); return refresh() }
@@ -1273,7 +1280,7 @@ function landed() {
   // the roll is read from the dice exactly as they are drawn
   const values = dice.slice(0, n).map(d => C.read(d.quaternion).value), poses = dice.map(d => ({ p: { x: d.position.x, y: d.position.y, z: d.position.z }, q: { x: d.quaternion.x, y: d.quaternion.y, z: d.quaternion.z, w: d.quaternion.w } }))
   G.rolled(game, values, poses); if (game.ended) finishTurn(); save()
-  if (game.ended) { state = 'end'; say(endLine()); call(`No move for ${G.sum(values)}`, game.ended.why, 3.2); later(.25, () => sound.tune([392, 330, 262], .14)); if (!calm) later(.15, () => row.list.forEach(t => { if (t.up) t.spin -= 1.6 + Math.random() * 1.6 })); if (newBest) later(1.8, () => { call('New best', `${game.ended.score} is your lowest yet`, 2.6, true); sound.tune([523, 659, 784, 1047], .1); if (!calm) burst() }); if (cpu()) later(3, next) } else pick()
+  if (game.ended) { state = 'end'; say(endLine()); call(game.hard ? 'No move' : `No move for ${G.sum(values)}`, game.hard ? 'Nothing left fits these dice' : game.ended.why, 3.2); later(.25, () => sound.tune([392, 330, 262], .14)); if (!calm) later(.15, () => row.list.forEach(t => { if (t.up) t.spin -= 1.6 + Math.random() * 1.6 })); if (newBest) later(1.8, () => { call('New best', `${game.ended.score} is your lowest yet`, 2.6, true); sound.tune([523, 659, 784, 1047], .1); if (!calm) burst() }); if (cpu()) later(3, next) } else pick()
   refresh()
 }
 // how each player shakes and throws: seconds of shaking, how far the hand swings, how hard, and how wide the aim
@@ -1282,18 +1289,24 @@ function autoRoll(hold) {
   if (state !== 'roll') return; state = 'auto'; scoop(); const r = C.chance; hand.style = HABIT[me().cpu] || { long: .6, swing: 2.4 + r() * 1.6, hard: 60 + r() * 65, wide: 1.3 }; hand.auto = calm ? .18 : hand.style.long; hand.hold = !!hold; hand.side = (r() - .5) * 7; refresh()
 }
 function unhold() { if (hand?.hold) { hand.hold = false; hand.auto = Math.max(hand.auto, hand.t + (calm ? 0 : .13)); refresh() } }
-const endLine = () => `No move for ${rolledSum()}. ${game.ended.why} ${game.players.length > 1 ? me().name + (me().name === 'You' ? ' score ' : ' scores ') : 'You score '}${game.ended.score}.`
+const endLine = () => `${game.hard ? 'No move.' : `No move for ${rolledSum()}. ${game.ended.why}`} ${game.players.length > 1 ? me().name + (me().name === 'You' ? ' score ' : ' scores ') : 'You score '}${game.ended.score}.`
 const shutLine = () => game.players.length > 1 && me().name !== 'You' ? `${me().name} shut the box and scores 0. There is a light under the lid.` : 'You shut the box and score 0. There is a light under the lid.'
 
 // ---------- choosing tiles ----------
 const DOWN = -Math.PI / 2
 function pick() {
-  state = 'pick'; chosen = 0; if (cursor && !(game.up >> cursor - 1 & 1)) cursor = 0; advice(); refresh()
+  state = 'pick'; chosen = game.part || 0; if (cursor && !(standing() >> cursor - 1 & 1)) cursor = 0; advice(); refresh()
   if (!cpu()) return
-  const set = G.list(G.choose(me().cpu, game.up, rolledSum(), game.tiles)); set.forEach((n, i) => later(.75 + i * .28, () => { chosen |= 1 << n - 1; sound.choose(true); refresh() })); later(.75 + set.length * .28 + .35, flip)
+  const set = G.list(G.choose(me().cpu, game.up, rolledSum(), game.tiles)); set.forEach((n, i) => later(.75 + i * .28, () => { chosen |= 1 << n - 1; if (game.hard) drop(n); else sound.choose(true); refresh() })); later(.75 + set.length * .28 + .35, flip)
 }
+function drop(n, wait = 0) { const t = row.list[n - 1]; if (t.up) Object.assign(t, { up: false, wait, falling: true, spin: -2.5 }) }
 function tap(n) {
-  if (state !== 'pick' || cpu()) return; const b = 1 << n - 1, t = row.list[n - 1]; if (!(game.up & b)) return
+  if (state !== 'pick' || cpu()) return; const b = 1 << n - 1, t = row.list[n - 1]; if (!(standing() & b)) return
+  if (game.hard) { // it goes down at once and stays down; a tile that cannot be part of the roll will not go
+    if (!(G.useful(game.up, rolledSum(), chosen) & b)) { sound.no(); t.nudge = calm ? 0 : .4; return say('That one does not fit') }
+    chosen |= b; cursor = 0; drop(n); if (G.total(chosen) === rolledSum()) return flip()
+    game.part = chosen; save(); advice(); return refresh()
+  }
   if (chosen & b) { chosen ^= b; sound.choose(false); advice(); return refresh() }
   const r = rolledSum(), sum = G.total(chosen) + n
   if (sum > r) { sound.no(); t.nudge = calm ? 0 : .4; return say(chosen ? `${G.and([...G.list(chosen), n])} make ${sum}, more than ${r}` : `${n} is more than ${r}`) }
@@ -1301,7 +1314,7 @@ function tap(n) {
 }
 function flip() {
   const set = chosen; if (state !== 'pick' || !G.flip(game, set)) return; if (game.ended) finishTurn(); save(); state = 'flip'; chosen = 0; cursor = 0
-  G.list(set).forEach((n, i) => { const t = row.list[n - 1]; t.up = false; t.wait = i * .1; t.falling = true; t.spin = -2.5 }); if (!cpu()) say(''); refresh()
+  G.list(set).forEach((n, i) => { drop(n, i * .1) }); if (!cpu()) say(''); refresh()
   const long = .42 + G.list(set).length * .1
   if (game.ended) later(long + .35, shut); else later(long, () => ready())
 }
@@ -1309,7 +1322,7 @@ function finishTurn() { // once for every finished box
   newBest = false
   const daily = game.kind === 'daily'
   if (cpu() || game.kind === 'pass' || game.replay) return
-  const s = store.get('stats', {}), q = s[game.tiles] ??= { n: 0, sum: 0, shut: 0, best: 99 }; q.n++; q.sum += game.ended.score; q.shut += game.ended.score ? 0 : 1; newBest = q.n > 1 && game.ended.score > 0 && game.ended.score < q.best; q.best = Math.min(q.best, game.ended.score); store.set('stats', s)
+  const s = store.get('stats', {}), q = s[box()] ??= { n: 0, sum: 0, shut: 0, best: 99 }; q.n++; q.sum += game.ended.score; q.shut += game.ended.score ? 0 : 1; newBest = q.n > 1 && game.ended.score > 0 && game.ended.score < q.best; q.best = Math.min(q.best, game.ended.score); store.set('stats', s)
   if (daily) { const d = dailyDone(); if (!(game.date in d)) { d[game.date] = game.ended.score; store.set('dailyDone', d) } }
 }
 function next() {
@@ -1367,7 +1380,7 @@ function sheet() { // rounds across, players down
 function stats() {
   const s = store.get('stats', {}), d = dailyDone(), days = Object.keys(d).sort(); let run = 0
   for (const t = new Date(); ; t.setDate(t.getDate() - 1)) { const k = G.dateOf(t); if (k in d) run++; else if (k !== today()) break }
-  const rows = [9, 12].filter(n => s[n]).map(n => { const q = s[n]; return `<tr><th scope="row">${n} tiles</th><td>${q.n}</td><td>${(q.sum / q.n).toFixed(1)}</td><td>${q.best}</td><td>${q.shut}</td></tr>` }).join('')
+  const rows = [9, '9h', 12, '12h'].filter(n => s[n]).map(n => { const q = s[n]; return `<tr><th scope="row">${parseInt(n)} tiles${n > 0 ? '' : ', hard'}</th><td>${q.n}</td><td>${(q.sum / q.n).toFixed(1)}</td><td>${q.best}</td><td>${q.shut}</td></tr>` }).join('')
   return (rows ? `<table><thead><tr><th>Box</th><th>Played</th><th>Average</th><th>Best</th><th>Shut</th></tr></thead>${rows}</table>` : '<p class="soft">Finish a box and it will be counted here.</p>') + (days.length ? `<p class="soft">Daily boxes: ${days.length}. Best ${Math.min(...days.map(k => d[k]))}. ${run ? `${plural(run, 'day')} in a row.` : ''}</p>` : '') + '<p class="soft">Only boxes you play yourself count here, not games with friends or repeats of a daily box.</p>'
 }
 
@@ -1377,7 +1390,7 @@ function toScreen(x, y, z) { V.set(x, y, z).project(camera); return [(V.x + 1) /
 function onPlane(e, y) { ray.setFromCamera(P2.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera); const { origin: o, direction: d } = ray.ray, k = (y - o.y) / d.y; return k > 0 ? [o.x + d.x * k, o.z + d.z * k] : [0, -20] }
 const tileAt = n => { const t = row.list[n - 1]; return toScreen(t.x, C.STEP + 2.5, RAIL - .5) }
 function under(e) { // the standing tile under the pointer, with a little room to spare for fingers
-  let best = 0, near = 1e9; for (const t of row.list) { if (!(game.up >> t.n - 1 & 1)) continue; const [x, y0] = toScreen(t.x, C.STEP, RAIL - .5), [, y1] = toScreen(t.x, C.STEP + looks.TALL, RAIL - .5), [x2] = toScreen(t.x + row.pitch / 2, C.STEP + 2, RAIL - .5), d = Math.abs(e.clientX - x); if (d < x2 - x + 6 && e.clientY > y1 - 12 && e.clientY < y0 + 16 && d < near) { near = d; best = t.n } } return best
+  let best = 0, near = 1e9; for (const t of row.list) { if (!(standing() >> t.n - 1 & 1)) continue; const [x, y0] = toScreen(t.x, C.STEP, RAIL - .5), [, y1] = toScreen(t.x, C.STEP + looks.TALL, RAIL - .5), [x2] = toScreen(t.x + row.pitch / 2, C.STEP + 2, RAIL - .5), d = Math.abs(e.clientX - x); if (d < x2 - x + 6 && e.clientY > y1 - 12 && e.clientY < y0 + 16 && d < near) { near = d; best = t.n } } return best
 }
 function onLid(e) { ray.setFromCamera(P2.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera); return ray.intersectObject(boxGroup, true).length > 0 }
 const aimHand = e => { const [x, z] = onPlane(e, C.HIGH), l = hand.aim; l.push([e.timeStamp, x, z]); while (l.length > 2 && e.timeStamp - l[0][0] > 90) l.shift(); hand.tx = clamp(x, -4.5, 4.5); hand.tz = clamp(z, 5, FAR) }
@@ -1418,8 +1431,8 @@ addEventListener('keydown', e => {
   if (k === 'm') $('#mute').click(); else if (k === 's') openCard(); else if (k === 'h' && !$('#bulb').hidden) $('#bulb').click(); else if (k === 'o') setDice(3 - game.dice); else if (k === 'escape') putBack()
   else if (k === 'arrowup' && state === 'shut') openLid()
   else if (state === 'pick' && !cpu() && n && n <= game.tiles) { sound.start(); tap(n) }
-  else if (state === 'pick' && !cpu() && (k === 'backspace' || k === 'delete')) { chosen = 0; advice(); refresh() }
-  else if (state === 'pick' && !cpu() && (k === 'arrowleft' || k === 'arrowright')) { const l = G.list(game.up), d = k === 'arrowleft' ? -1 : 1, i = l.indexOf(cursor); cursor = i < 0 ? l[d > 0 ? 0 : l.length - 1] : l[(i + d + l.length) % l.length]; refresh(); e.preventDefault() }
+  else if (state === 'pick' && !cpu() && !game.hard && (k === 'backspace' || k === 'delete')) { chosen = 0; advice(); refresh() }
+  else if (state === 'pick' && !cpu() && (k === 'arrowleft' || k === 'arrowright')) { const l = G.list(standing()), d = k === 'arrowleft' ? -1 : 1, i = l.indexOf(cursor); cursor = i < 0 ? l[d > 0 ? 0 : l.length - 1] : l[(i + d + l.length) % l.length]; refresh(); e.preventDefault() }
   else if (k === ' ' && !onButton) { e.preventDefault(); if (e.repeat) return; if (state === 'pick' && cursor && !cpu()) { sound.start(); tap(cursor) } else press(true) }
   else if (k === 'enter' && !onButton) { e.preventDefault(); if (!e.repeat && !$('#go').disabled) press(true) }
 })
@@ -1493,13 +1506,13 @@ $('#buzz').checked = buzzOn; $('#buzz').onchange = e => { buzzOn = e.target.chec
 $('#mute').onclick = () => { sound.start(); sound.on = !sound.on; store.set('sound', sound.on); $('#mute').setAttribute('aria-pressed', sound.on) }
 $('#openHelp').onclick = () => { putBack(); $('#help').showModal() }
 $('#cast').textContent = 'Nell plays safe. Rafferty flips as many tiles as he can, and usually pays for it. Winnie will not touch her lucky 7 unless she has to. Otis knows the exact odds, so beating him takes luck.'
-function openCard() { putBack(); $('#card .sheet').innerHTML = game.players.length > 1 ? sheet() : `<p class="soft">${game.kind === 'daily' ? `Daily box for ${nice(game.date)}` : 'Playing alone'}. ${game.over ? 'Finished.' : `Still standing: ${G.total(game.up)}.`}</p>`; $('#card .stats').innerHTML = stats(); $('#card').showModal() }
+function openCard() { putBack(); $('#card .sheet').innerHTML = game.players.length > 1 ? sheet() : `<p class="soft">${game.kind === 'daily' ? `Daily box for ${nice(game.date)}` : 'Playing alone'}. ${game.over ? 'Finished.' : game.hard ? 'A hard box, so no totals until it is finished.' : `Still standing: ${G.total(game.up)}.`}</p>`; $('#card .stats').innerHTML = stats(); $('#card').showModal() }
 $('#openCard').onclick = openCard
 $('#who').insertAdjacentHTML('beforeend', G.PLAYERS.map((p, i) => `<label><input type="checkbox" name="cpu" value="${p.id}" ${i ? '' : 'checked'}><span>${p.name}<small>${p.kind}: ${p.about.toLowerCase()}</small></span></label>`).join(''))
 const val = n => $(`#setup input[name=${n}]:checked`).value, tick = (n, v) => { const e = $(`#setup input[name=${n}][value="${v}"]`); if (e) e.checked = true }
 const dailySaved = () => { const g = store.get('daily'); return G.trusted(g) && g.date === today() ? g : null }
 function form(list) {
-  const kind = val('kind'), n = +val('n'), keep = list || $$('#names input').map(i => i.value), r = record(+val('tiles')), d = dailyDone()[today()]
+  const kind = val('kind'), n = +val('n'), keep = list || $$('#names input').map(i => i.value), r = record(box(+val('tiles'), val('level') === 'hard')), d = dailyDone()[today()]
   $$('#setup [data-for]').forEach(e => { e.hidden = !e.dataset.for.split(' ').includes(kind) })
   $('#names').innerHTML = [...Array(n).keys()].map(i => `<input maxlength="12" aria-label="Name of player ${i + 1}" placeholder="Player ${i + 1}" autocomplete="off" value="${esc(/^Player \d$/.test(keep[i] || '') ? '' : keep[i] || '')}">`).join('')
   $('#best').textContent = kind === 'daily' ? (d !== undefined ? `You scored ${d} today. You can play it again for practice.` : dailySaved() ? 'You have started today’s box. Carry on where you left off.' : 'The same rolls for everyone today. Your first try is the one that counts.') : kind === 'solo' && r ? `Best ${r.best}, average ${(r.sum / r.n).toFixed(1)}, shut ${r.shut} of ${r.n}.` : ''
@@ -1507,7 +1520,7 @@ function form(list) {
 }
 $('#setup form').addEventListener('change', e => { if (e.target.name === 'cpu') { const on = $$('#who input:checked'); if (!on.length) e.target.checked = true; else if (on.length > 3) on.find(i => i !== e.target).checked = false } else if (e.target.type === 'radio') form() })
 function openSetup() {
-  putBack(); tick('kind', game.kind); tick('tiles', game.tiles); if (game.players.length > 1) tick('rounds', game.rounds); if (game.kind === 'cpu') $$('#who input').forEach(i => { i.checked = game.players.some(p => p.cpu === i.value) }); if (game.kind === 'pass') tick('n', game.players.length)
+  putBack(); tick('kind', game.kind); tick('tiles', game.tiles); tick('level', game.hard ? 'hard' : 'normal'); if (game.players.length > 1) tick('rounds', game.rounds); if (game.kind === 'cpu') $$('#who input').forEach(i => { i.checked = game.players.some(p => p.cpu === i.value) }); if (game.kind === 'pass') tick('n', game.players.length)
   const g = store.get('game'); $('#resume').hidden = !(active === 'daily' && G.trusted(g) && (g.rolls || g.round || g.turn))
   form(game.kind === 'pass' ? game.players.map(p => p.name) : store.get('names', [])); $$('dialog[open]').forEach(d => d.close()); $('#setup').showModal()
 }
@@ -1517,7 +1530,7 @@ function startDaily() { const done = today() in dailyDone(), g = dailySaved(); i
 $('#setup form').onsubmit = e => {
   e.preventDefault(); sound.start(); const kind = val('kind'), typed = $$('#names input').map(i => i.value.trim()); if (kind === 'pass') store.set('names', typed); $('#setup').close(); canvas.focus({ preventScroll: true })
   if (kind === 'daily') return startDaily()
-  begin({ kind, tiles: +val('tiles'), rounds: kind === 'solo' ? 1 : +val('rounds'), players: kind === 'cpu' ? [...YOU, ...$$('#who input:checked').map(i => ({ name: G.player(i.value).name, cpu: i.value }))] : kind === 'pass' ? typed.map((t, i) => ({ name: t || `Player ${i + 1}` })) : YOU })
+  begin({ kind, hard: val('level') === 'hard', tiles: +val('tiles'), rounds: kind === 'solo' ? 1 : +val('rounds'), players: kind === 'cpu' ? [...YOU, ...$$('#who input:checked').map(i => ({ name: G.player(i.value).name, cpu: i.value }))] : kind === 'pass' ? typed.map((t, i) => ({ name: t || `Player ${i + 1}` })) : YOU })
 }
 const brag = () => `Clatterbox daily box, ${nice(game.date)}\n${Array.from({ length: game.tiles }, (_, i) => game.up >> i & 1 ? '🟨' : '🟩').join('')}\n${game.ended?.score ? `Score ${game.ended.score}` : 'Box shut!'}${location.protocol === 'https:' ? '\n' + location.origin + location.pathname : ''}`
 $('#copy').onclick = async e => { const b = e.currentTarget; let ok = true; try { await navigator.clipboard.writeText(brag()) } catch { const a = document.createElement('textarea'); a.value = brag(); $('#over').append(a); a.select(); ok = document.execCommand('copy'); a.remove() } b.textContent = ok ? 'Copied' : 'Could not copy' }
