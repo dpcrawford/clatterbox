@@ -430,7 +430,7 @@ THE SOFTWARE.
 // Units are centimetres. The felt is y = 0; +z is towards the player; the tiles stand on a step at the back.
 function makeCore(R) {
 'use strict'
-const W = 24.6, FRONT = 10, RAIL = -4.4, BACK = -10.8, WALL = 2.7, STEP = 1.5, THICK = 1.3, HALF = 1.1, ROUND = .2, G = 320, DT = 1 / 240, KEEP = 2
+const W = 24.6, FRONT = 10, RAIL = -4.4, BACK = -10.8, WALL = 2.7, STEP = 1.5, THICK = 1.3, HALF = 1.1, ROUND = .2, G = 700, DT = 1 / 240, KEEP = 2
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, k) => a + (b - a) * k
 const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
 // the randomness of ordinary throws comes from the browser's own strong source
@@ -449,33 +449,36 @@ function read(q) { const u = upIn(q); let best = 0, value = 0; for (const [v, x,
 // the 24 ways to turn a die and have it fill the same space
 const SAME = (() => { const out = [], h = Math.PI / 2; for (const f of [turn(1, 0, 0, 0), turn(1, 0, 0, h), turn(1, 0, 0, 2 * h), turn(1, 0, 0, -h), turn(0, 0, 1, h), turn(0, 0, 1, -h)]) for (let k = 0; k < 4; k++) out.push(mul(f, turn(0, 1, 0, k * h))); return out })()
 // how to turn the numbers on a die that ends at q so that `value` is on top
-function relabel(q, value, rand = chance) { const ok = SAME.filter(s => read(mul(q, s)).value === value); return ok[Math.floor(rand() * ok.length)] }
+function relabel(q, value) { return SAME.filter(s => read(mul(q, s)).value === value).reduce((a, b) => Math.abs(b.w) > Math.abs(a.w) + 1e-6 ? b : a) } // the smallest turn that does it
 
 // ---------- throwing ----------
-// hand: { x, z, vx, vz } where the hand lets go and how fast it is moving. Every die leaves at a completely random angle, and a die is
-// the same in all 24 positions, so no way of throwing can favour a number.
+// hand: { x, z, vx, vz } where the hand lets go and how fast it is moving. When the dice are already being shaken, hand.dice
+// says exactly where each one is and how it is turning, so nothing jumps as they leave. Their angle was made completely random
+// when they were picked up, and a die is the same in all 24 positions, so no way of throwing can favour a number.
+const HOLD = 1.95, HIGH = 4.6 // two dice held this far from the middle of the hand can never touch
 function release(hand, n, rand = chance) {
   const r = k => (rand() - .5) * 2 * k
   let vx = hand.vx, vz = hand.vz, v = Math.hypot(vx, vz)
   if (v < 1) { vx = r(1); vz = -1; v = Math.hypot(vx, vz) }
-  const go = clamp(v, 34, 105); vx *= go / v; vz *= go / v
-  const x = clamp(hand.x, -W / 2 + 4, W / 2 - 4), z = clamp(hand.z, RAIL + 2.6, FRONT - 2.6), a = rand() * Math.PI * 2, out = []
+  const go = clamp(v, 48, 125); vx *= go / v; vz *= go / v
+  const x = clamp(hand.x, -W / 2 + 3.9, W / 2 - 3.9), z = clamp(hand.z, RAIL + 3.9, FRONT - 3.9), a = rand() * Math.PI * 2, out = []
   for (let i = 0; i < n; i++) {
-    const s = n < 2 ? 0 : i ? 1.95 : -1.95, k = 1 + r(.14)
-    out.push({ p: { x: x + Math.cos(a) * s, y: 3.6 + rand() * 1.1, z: clamp(z + Math.sin(a) * s, RAIL + 2, FRONT - 2) }, q: anyTurn(rand), v: { x: vx * k + r(7), y: -10 - rand() * 25, z: vz * k + r(7) }, w: { x: vz * .28 + r(11), y: r(14), z: -vx * .28 + r(11) } })
+    const s = n < 2 ? 0 : i ? -HOLD : HOLD, h = hand.dice?.[i], k = 1 + r(.1), w = h?.w || { x: r(6), y: r(6), z: r(6) }
+    // a thrown die turns over about as fast as it travels, plus whatever the hand gave it
+    out.push({ p: h ? h.p : { x: x + Math.cos(a) * s, y: HIGH, z: z + Math.sin(a) * s }, q: h ? h.q : anyTurn(rand), v: { x: vx * k + r(5), y: r(8), z: vz * k + r(5) }, w: { x: vz * .35 + w.x * .5 + r(3), y: w.y * .5 + r(3), z: -vx * .35 + w.z * .5 + r(3) } })
   }
   return out
 }
 // Run a throw to the end and write down everything that happens. The game then plays this back.
 function simulate(starts, tune = {}) {
-  const P = { felt: .6, bounce: .5, wood: .55, slip: .03, ...tune }, world = new R.World({ x: 0, y: -G, z: 0 }); world.timestep = DT; world.queryPipeline.update = () => {} // no ray casts are used, and skipping this is far cheaper
+  const P = { felt: .6, bounce: .5, wood: .65, slip: .03, ...tune }, world = new R.World({ x: 0, y: -G, z: 0 }); world.timestep = DT; world.queryPipeline.update = () => {} // no ray casts are used, and skipping this is far cheaper
   const kind = new Map(), Min = R.CoefficientCombineRule.Min, Avg = R.CoefficientCombineRule.Average
   const plane = (name, nx, ny, nz, x, y, z, f, b) => { const c = world.createCollider(new R.ColliderDesc(new R.HalfSpace({ x: nx, y: ny, z: nz })).setTranslation(x, y, z).setFriction(f).setRestitution(b).setFrictionCombineRule(Min).setRestitutionCombineRule(Min)); kind.set(c.handle, name) }
   // endless planes on every side, so nothing can ever get out; the sides are slippery, so a die seldom rests against one
   plane('felt', 0, 1, 0, 0, 0, 0, P.felt, P.bounce); plane('wood', 0, 0, 1, 0, 0, RAIL, P.slip, P.wood); plane('wood', 0, 0, -1, 0, 0, FRONT, P.slip, P.wood)
   plane('wood', 1, 0, 0, -W / 2, 0, 0, P.slip, P.wood); plane('wood', -1, 0, 0, W / 2, 0, 0, P.slip, P.wood); plane('air', 0, -1, 0, 0, 9, 0, 0, 0)
   const dice = starts.map(s => {
-    const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(s.p.x, s.p.y, s.p.z).setRotation(s.q).setLinvel(s.v.x, s.v.y, s.v.z).setAngvel(s.w).setCcdEnabled(true).setAngularDamping(.2).setLinearDamping(.05))
+    const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(s.p.x, s.p.y, s.p.z).setRotation(s.q).setLinvel(s.v.x, s.v.y, s.v.z).setAngvel(s.w).setCcdEnabled(true).setAngularDamping(.1).setLinearDamping(.05))
     const c = world.createCollider(R.ColliderDesc.roundCuboid(HALF - ROUND, HALF - ROUND, HALF - ROUND, ROUND).setDensity(1).setFriction(P.felt).setRestitution(.5).setFrictionCombineRule(Avg).setRestitutionCombineRule(Avg), b)
     kind.set(c.handle, 'dice'); return { b, c, v: s.v, heard: -1 }
   })
@@ -499,8 +502,10 @@ function simulate(starts, tune = {}) {
     if (step % KEEP === 0) note()
     quiet = moving ? 0 : quiet + 1; if (quiet > .12 / DT && step % KEEP === 0) break
   }
+  // the throw is over once nothing can be seen to move any more
+  let shown = 0; for (const F of frames) { const e = F.length - 7; let k = e; while (k >= 7) { const j = k - 7, far = Math.hypot(F[j] - F[e], F[j + 1] - F[e + 1], F[j + 2] - F[e + 2]), dot = Math.abs(F[j + 3] * F[e + 3] + F[j + 4] * F[e + 4] + F[j + 5] * F[e + 5] + F[j + 6] * F[e + 6]); if (far > .012 || dot < .99996) break; k = j } shown = Math.max(shown, k / 7) }
   const last = dice.map(d => { const p = d.b.translation(), q = d.b.rotation(); return { p: { x: p.x, y: p.y, z: p.z }, q: { x: q.x, y: q.y, z: q.z, w: q.w } } })
-  const run = { frames, hits, last, time: step * DT, every: DT * KEEP, stuck: step >= 9 / DT, high, fault: judge(last) }
+  const run = { frames, hits, last, time: Math.min(step * DT, shown * DT * KEEP + .06), every: DT * KEEP, stuck: step >= 9 / DT, high, fault: judge(last) }
   if (tune.after) { for (let i = 0; i < tune.after / DT; i++) world.step(); run.later = dice.map(d => d.b.translation()) }
   world.free(); return run
 }
@@ -510,7 +515,7 @@ function judge(last) {
   for (const d of last) if (read(d.q).flat < .995) return 'leaning'
   return ''
 }
-return { W, FRONT, RAIL, BACK, WALL, STEP, THICK, HALF, ROUND, DT, clamp, mix, rng, chance, mul, turn, conj, anyTurn, FACES, read, relabel, SAME, release, simulate, judge }
+return { W, FRONT, RAIL, BACK, WALL, STEP, THICK, HALF, ROUND, DT, clamp, mix, rng, chance, mul, turn, conj, anyTurn, FACES, read, relabel, SAME, HOLD, HIGH, release, simulate, judge }
 }
 if (typeof module !== 'undefined') module.exports = makeCore
 </script>
@@ -1194,28 +1199,42 @@ function setDice(n) { if (state !== 'roll' || cpu() || !G.mayRollOne(game.up) ||
 // The whole throw is worked out the moment the dice leave the hand, then played back as it happened.
 let hand = null, play = null
 const inPlay = () => game.dice === 1 && G.mayRollOne(game.up) ? 1 : 2
-function scoop() { hand = { x: dice[0].position.x, z: dice[0].position.z, y: HALF, tx: 0, tz: 4, spin: 0, trail: [], t: 0, moved: 0, dir: [0, 0], from: dice.map(d => d.position.clone()) }; slide[0] = slide[1] = null }
-function shake(dt) { // dice jumbling in a closed hand
-  const h = hand; h.t += dt; const k = 1 - Math.exp(-dt * 22), dx = (h.tx - h.x) * k, dz = (h.tz - h.z) * k; h.x += dx; h.z += dz; h.y += (4.6 - h.y) * (1 - Math.exp(-dt * 12))
+const LIFT = .16 // seconds to pick the dice up; by then each one has been turned to a completely random angle
+function scoop() {
+  hand = { x: dice[0].position.x, z: dice[0].position.z, y: HALF, tx: 0, tz: 4, spin: 6, orbit: C.chance() * 6.28, trail: [], t: 0, dir: [0, 0], flick: null,
+    dice: dice.map(d => ({ from: d.position.clone(), q0: d.quaternion.clone(), q1: new T.Quaternion().copy(C.anyTurn()), roll: new T.Quaternion(), axis: new T.Vector3(), seed: C.chance() * 6.28 })) }
+  slide[0] = slide[1] = null
+}
+function shake(dt) { // dice jumbling in a closed hand, never through each other
+  const h = hand; h.t += dt; const k = 1 - Math.exp(-dt * 22), dx = (h.tx - h.x) * k, dz = (h.tz - h.z) * k; h.x += dx; h.z += dz; h.y += (C.HIGH - h.y) * (1 - Math.exp(-dt * 16))
   const v = Math.hypot(dx, dz) / Math.max(dt, .001), turned = dx * h.dir[0] + dz * h.dir[1] < 0; h.trail.push([clock, h.x, h.z]); while (h.trail.length > 2 && clock - h.trail[0][0] > .09) h.trail.shift()
-  h.spin += (Math.min(24, 5 + v * .22) - h.spin) * Math.min(1, dt * 8); if (v > 8 && turned || Math.random() < dt * Math.min(16, v * .12)) sound.rattle(clamp(v / 90, .25, 1)); if (v > 2) h.dir = [dx, dz]
-  const n = inPlay(), lift = Math.min(1, h.t / .12)
-  for (let i = 0; i < n; i++) { const a = h.t * h.spin * .35 + i * Math.PI, r = n > 1 ? 1.35 : .25, j = Math.sin(h.t * 31 + i * 2) * Math.min(.35, v * .006); V.set(h.x + Math.cos(a) * r + j, h.y + Math.sin(h.t * 17 + i * 3) * .3, h.z + Math.sin(a) * r); dice[i].position.lerpVectors(h.from[i], V, lift)
-    Q.setFromAxisAngle(V.set(Math.sin(h.t * 1.7 + i), Math.cos(h.t * 2.3 + i * 2), Math.sin(h.t * 1.1 + 4 + i)).normalize(), h.spin * dt); dice[i].quaternion.premultiply(Q) }
+  h.spin += (Math.min(18, 5 + v * .16) - h.spin) * Math.min(1, dt * 8); if (v > 8 && turned || Math.random() < dt * Math.min(16, v * .12)) sound.rattle(clamp(v / 90, .25, 1)); if (v > 2) h.dir = [dx, dz]
+  h.orbit += h.spin * .3 * dt; const n = inPlay(), lift = Math.min(1, h.t / LIFT), soft = lift * lift * (3 - 2 * lift), r = n > 1 ? C.HOLD : 0
+  for (let i = 0; i < n; i++) { const d = h.dice[i], a = h.orbit + i * Math.PI; V.set(h.x + Math.cos(a) * r, h.y + Math.sin(h.t * 15 + i * 3) * .25, h.z + Math.sin(a) * r); dice[i].position.lerpVectors(d.from, V, soft)
+    d.axis.set(Math.sin(h.t * 1.7 + d.seed), Math.cos(h.t * 2.3 + d.seed * 2), Math.sin(h.t * 1.1 + 4 + d.seed)).normalize(); d.roll.premultiply(Q.setFromAxisAngle(d.axis, h.spin * dt)); dice[i].quaternion.slerpQuaternions(d.q0, d.q1, soft).premultiply(d.roll) }
 }
 function letGo(flick) {
   let vx, vz; const h = hand, n = inPlay()
-  if (flick) { const a = h.trail[0], b = h.trail.at(-1), t = Math.max(.03, b[0] - a[0]); vx = (b[1] - a[1]) / t; vz = (b[2] - a[2]) / t } else { vx = (C.chance() - .5) * 60; vz = -50 - C.chance() * 40 }
-  const run = C.simulate(C.release({ x: h.x, z: h.z, vx, vz }, n)), plan = game.kind === 'daily' && !run.fault ? G.daily(game.date, game.rolls, n) : null
-  play = { run, t: 0, hit: 0, n, same: run.last.map((l, i) => { const s = plan ? C.relabel(l.q, plan[i]) : { x: 0, y: 0, z: 0, w: 1 }; return new T.Quaternion(s.x, s.y, s.z, s.w) }), from: dice.map(d => ({ p: d.position.clone(), q: d.quaternion.clone() })) }
+  if (h.flick) [vx, vz] = h.flick
+  else if (flick) { const a = h.trail[0], b = h.trail.at(-1), t = Math.max(.03, b[0] - a[0]); vx = (b[1] - a[1]) / t; vz = (b[2] - a[2]) / t } else { vx = (C.chance() - .5) * 60; vz = -60 - C.chance() * 40 }
+  if (h.t < LIFT) { h.flick = [vx, vz]; h.auto = LIFT; state = 'auto'; return refresh() } // a very quick flick: finish picking them up first
+  const began = performance.now()
+  // the throw starts exactly where the dice are in the hand, turning as they are turning
+  const from = dice.slice(0, n).map((d, i) => { const { x, y, z } = d.position, q = d.quaternion, w = h.dice[i].axis; return { p: { x, y, z }, q: { x: q.x, y: q.y, z: q.z, w: q.w }, w: { x: w.x * h.spin, y: w.y * h.spin, z: w.z * h.spin } } })
+  const go = () => C.simulate(C.release({ x: h.x, z: h.z, vx, vz, dice: from }, n)); let run = go(), same = run.last.map(() => ({ x: 0, y: 0, z: 0, w: 1 }))
+  if (game.kind === 'daily' && !run.fault) { // of a few throws, take the one whose numbers need the least turning
+    const plan = G.daily(game.date, game.rolls, n), fit = r => r.last.map((l, i) => C.relabel(l.q, plan[i])), least = l => Math.min(...l.map(q => Math.abs(q.w))); same = fit(run)
+    for (let i = 0; i < 3 && least(same) < .99 && performance.now() - began < 14; i++) { const r = go(); if (r.fault) continue; const f = fit(r); if (least(f) > least(same) + .01) { run = r; same = f } }
+  }
+  play = { run, t: 0, hit: 0, n, same: same.map(s => new T.Quaternion(s.x, s.y, s.z, s.w)) }
+  prev += performance.now() - began // working it out takes a moment; that must not be skipped from the flight
   hand = null; state = 'fly'; if (!cpu()) store.set('thrown', store.get('thrown', 0) + 1); say(''); refresh()
 }
 const A = new T.Vector3(), B = new T.Vector3(), QA = new T.Quaternion(), QB = new T.Quaternion()
 function fly(dt) {
-  const p = play, { run } = p; p.t += dt; const at = Math.min(p.t / run.every, run.frames[0].length / 7 - 1), i = Math.floor(at), f = at - i, ease = clamp(p.t / .1, 0, 1)
+  const p = play, { run } = p; p.t += dt; const at = Math.min(p.t / run.every, run.frames[0].length / 7 - 1), i = Math.floor(at), f = at - i, ease = clamp(p.t / Math.min(.2, run.time / 2), 0, 1)
   while (p.hit < run.hits.length && run.hits[p.hit].t <= p.t) { const h = run.hits[p.hit++]; if (p.t - h.t < .1) sound.hit(h.what, h.force) }
-  for (let d = 0; d < p.n; d++) { const F = run.frames[d], a = i * 7, b = Math.min(a + 7, F.length - 7); A.fromArray(F, a); B.fromArray(F, b); A.lerp(B, f); QA.fromArray(F, a + 3); QB.fromArray(F, b + 3); QA.slerp(QB, f).multiply(p.same[d])
-    if (ease < 1) { A.lerpVectors(p.from[d].p, A, ease); QA.slerpQuaternions(p.from[d].q, QA.clone(), ease) } dice[d].position.copy(A); dice[d].quaternion.copy(QA) }
+  for (let d = 0; d < p.n; d++) { const F = run.frames[d], a = i * 7, b = Math.min(a + 7, F.length - 7); A.fromArray(F, a); B.fromArray(F, b); A.lerp(B, f); QA.fromArray(F, a + 3); QB.fromArray(F, b + 3); QA.slerp(QB, f).multiply(Q.identity().slerp(p.same[d], ease)); dice[d].position.copy(A); dice[d].quaternion.copy(QA) }
   if (p.t >= run.time) landed()
 }
 function landed() {
@@ -1229,7 +1248,7 @@ function landed() {
   if (game.ended) { state = 'end'; say(endLine()); call(`No move for ${G.sum(values)}`, game.ended.why, 3.2); later(.25, () => sound.tune([392, 330, 262], .14)); if (cpu()) later(3, next) } else pick()
   refresh()
 }
-function autoRoll() { if (state !== 'roll') return; state = 'auto'; scoop(); hand.auto = calm ? .12 : .55; refresh() }
+function autoRoll() { if (state !== 'roll') return; state = 'auto'; scoop(); hand.auto = calm ? .18 : .6; refresh() }
 const endLine = () => `No move for ${rolledSum()}. ${game.ended.why} ${game.players.length > 1 ? me().name + (me().name === 'You' ? ' score ' : ' scores ') : 'You score '}${game.ended.score}.`
 const shutLine = () => game.players.length > 1 && me().name !== 'You' ? `${me().name} shut the box and scores 0. There is a light under the lid.` : 'You shut the box and score 0. There is a light under the lid.'
 
@@ -1326,7 +1345,7 @@ function under(e) { // the standing tile under the pointer, with a little room t
   let best = 0, near = 1e9; for (const t of row.list) { if (!(game.up >> t.n - 1 & 1)) continue; const [x, y0] = toScreen(t.x, C.STEP, RAIL - .5), [, y1] = toScreen(t.x, C.STEP + looks.TALL, RAIL - .5), [x2] = toScreen(t.x + row.pitch / 2, C.STEP + 2, RAIL - .5), d = Math.abs(e.clientX - x); if (d < x2 - x + 6 && e.clientY > y1 - 12 && e.clientY < y0 + 16 && d < near) { near = d; best = t.n } } return best
 }
 function onLid(e) { ray.setFromCamera(P2.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera); return ray.intersectObject(boxGroup, true).length > 0 }
-const aimHand = e => { const [x, z] = onPlane(e, 4.6); hand.tx = clamp(x, -W / 2 + 2.6, W / 2 - 2.6); hand.tz = clamp(z, RAIL + 1.8, FRONT - 1.6) }
+const aimHand = e => { const [x, z] = onPlane(e, C.HIGH); hand.tx = clamp(x, -W / 2 + 3.9, W / 2 - 3.9); hand.tz = clamp(z, RAIL + 3.9, FRONT - 3.9) }
 canvas.addEventListener('pointerdown', e => {
   sound.start(); if (e.button > 0 || pointer.id !== null) return
   if (callEnd && state !== 'end') hush()
@@ -1406,13 +1425,13 @@ function moveBits(dt) {
   bit.forEach((b, i) => { b.vy -= 58 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; const floor = Math.abs(b.x) < 14 && b.z < 11.5 ? 5.1 : TABLE + .06; if (b.y < floor && b.vy < 0) { b.y = floor; b.vx = b.vz = b.vy = b.s = 0 } b.r += b.s * dt; O.position.set(b.x, b.y, b.z); O.rotation.set(b.s ? b.r : -1.57, b.s ? b.r * .7 : 0, 0); O.scale.setScalar(clamp(3.4 - bit.t * 1.1, 0, 1)); O.updateMatrix(); bits.setMatrixAt(i, O.matrix) }); bits.instanceMatrix.needsUpdate = true; if (bit.t > 3.1) bits.visible = false
 }
 function frame(now) {
-  requestAnimationFrame(frame); const real = Math.min(.1, (now - prev) / 1000 || 0); prev = now; if (bay) return // the game waits, exactly as it was
+  requestAnimationFrame(frame); const real = clamp((now - prev) / 1000 || 0, 0, .1); prev = now; if (bay) return // the game waits, exactly as it was
   frames++; const t = now / 1000, open = document.querySelector('dialog[open]')
   if (!open) {
     const dt = real * (cpu() ? turbo : 1); clock += dt; if (callEnd && clock > callEnd) hush()
     for (;;) { let i = -1; chain.forEach((c, j) => { if (c.at <= clock && (i < 0 || c.at < chain[i].at)) i = j }); if (i < 0) break; const [c] = chain.splice(i, 1); c.f() }
     if (state === 'hand') shake(dt)
-    else if (state === 'auto') { hand.tx = Math.sin(hand.t * 26) * (calm ? 0 : 3.2); hand.tz = 5 + Math.cos(hand.t * 19) * (calm ? 0 : 1); shake(dt); if (hand.t >= hand.auto) letGo(false) }
+    else if (state === 'auto') { if (!hand.flick) { const back = hand.auto - hand.t < .13; hand.tx = calm || back ? 0 : Math.sin(hand.t * 24) * 3; hand.tz = back ? 6.1 : calm ? 5 : 4.8 + Math.cos(hand.t * 17) } shake(dt); if (hand.t >= hand.auto) letGo(false) }
     else if (state === 'fly') fly(dt)
     slide.forEach((s, i) => { if (!s || state === 'hand' || state === 'auto') return; s.t = Math.min(1, s.t + dt / .4); const k = s.t * s.t * (3 - 2 * s.t); dice[i].position.lerpVectors(s.p, V.copy(s.to.p), k); dice[i].position.y += Math.sin(k * Math.PI) * 4.5; dice[i].quaternion.slerpQuaternions(s.q, Q.copy(s.to.q), k); if (s.t >= 1) slide[i] = null })
     moveTiles(dt, t); moveLid(dt); moveBits(dt); sound.burn(real)
@@ -1481,6 +1500,8 @@ sound.on = store.get('sound', true) !== false; $('#mute').setAttribute('aria-pre
 setCalm(calm); lay(); ready(!game.rolls); fit(); document.fonts?.ready.then(fit)
 // for tests: a look at what is going on, without a way to change it
 window.clatterbox = { get now() { return { state, active, game: structuredClone(game), chosen, cursor, turbo, calm, hintOn, said, frames, clock, lid: lid.angle, chain: chain.length, sound: sound.on, audio: sound.state, dice: dice.map(d => ({ value: C.read(d.quaternion).value, flat: C.read(d.quaternion).flat, x: d.position.x, y: d.position.y, z: d.position.z })), tiles: row.list.map(t => ({ n: t.n, up: t.up, angle: t.angle, want: t.want })) } }, get bay() { return bay }, tileAt, toScreen, info: renderer.info, G: { options: G.options, list: G.list, choose: G.choose, daily: G.daily, total: G.total }, cost(n = 20) { const g = renderer.getContext(), p = new Uint8Array(4), t = performance.now(); for (let i = 0; i < n; i++) { renderer.render(scene, camera); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, p) } return (performance.now() - t) / n } }
+// a few unseen throws while nothing is happening, so the first real one is worked out without a pause
+for (let i = 0; i < 6; i++) setTimeout(() => { if (state !== 'fly') C.simulate(C.release({ x: 0, z: 5, vx: 20, vz: -70 }, 2)) }, 400 + i * 120)
 requestAnimationFrame(t => { prev = t; frame(t) })
 })()
 </script>
