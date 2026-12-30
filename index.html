@@ -172,6 +172,7 @@ html{touch-action:manipulation}
 <dialog id="over" aria-labelledby="ot">
   <div class="top"><h2 id="ot"></h2><button class="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <p id="overSay"></p><div class="sheet"></div>
+  <p id="lesson" class="soft" hidden></p>
   <button id="copy" class="wide" hidden>Copy result</button>
   <div class="pair"><button id="again" class="main" autofocus>Play again</button><button id="change">Change game</button></div>
 </dialog>
@@ -619,7 +620,7 @@ const dateOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1
 
 // ---------- a game ----------
 // kind: 'solo', 'daily', 'cpu' or 'pass'. In a hard game tiles go down one at a time: part is what is already down for this roll
-const fresh = o => ({ v: 1, kind: o.kind, tiles: o.tiles, rounds: o.rounds, players: o.players.map(p => ({ name: p.name, ...(p.cpu ? { cpu: p.cpu } : {}) })), date: o.kind === 'daily' ? o.date : null, replay: !!o.replay, hard: !!o.hard && o.kind !== 'daily', part: 0, round: 0, turn: 0, up: full(o.tiles), roll: null, dice: 2, rolls: 0, poses: null, ended: null, scores: o.players.map(() => []), over: false })
+const fresh = o => ({ v: 1, kind: o.kind, tiles: o.tiles, rounds: o.rounds, players: o.players.map(p => ({ name: p.name, ...(p.cpu ? { cpu: p.cpu } : {}) })), date: o.kind === 'daily' ? o.date : null, replay: !!o.replay, hard: !!o.hard && o.kind !== 'daily', part: 0, round: 0, turn: 0, up: full(o.tiles), roll: null, dice: 2, rolls: 0, poses: null, ended: null, scores: o.players.map(() => []), over: false, slip: o.kind === 'pass' ? null : { cost: 0 } })
 const sum = r => r.reduce((a, b) => a + b, 0)
 function rolled(g, dice, poses) { g.part = 0; g.roll = dice; g.poses = poses; g.rolls++; const r = sum(dice); if (!options(g.up, r).length) end(g, why(g.up, r)); return g }
 function flip(g, tiles) {
@@ -1338,8 +1339,20 @@ function tap(n) {
   if (sum > r) { sound.no(); t.nudge = calm ? 0 : .4; return say(chosen ? `${G.and([...G.list(chosen), n])} make ${sum}, more than ${r}` : `${n} is more than ${r}`) }
   chosen |= b; sound.choose(true); advice(); refresh(); if (quick && sum === r) later(.25, () => { if (state === 'pick' && G.total(chosen) === rolledSum()) flip() })
 }
+// Remember the choice that cost the most, measured against perfect play: the lowest average score that can still be reached.
+function weigh(set) {
+  if (cpu() || game.kind === 'pass' || !Number.isFinite(game.slip?.cost)) return
+  const { V } = G.bestTable(game.tiles), all = G.options(game.up, rolledSum()), best = all.reduce((a, b) => V[game.up ^ b] < V[game.up ^ a] - 1e-9 ? b : a), cost = V[game.up ^ set] - V[game.up ^ best]
+  if (cost > game.slip.cost + 1e-9) game.slip = { cost, up: game.up, sum: rolledSum(), set, best }
+}
+function lesson() {
+  const s = game.slip; if (!s || !Number.isFinite(s.cost)) return ''
+  if (s.cost < .005) return 'You chose the best tiles on every roll.'
+  if (s.cost < .1) return 'Every choice was the best one, or very nearly.'
+  return `Your costliest choice: with ${G.and(G.list(s.up))} up you rolled ${s.sum} and flipped ${G.and(G.list(s.set))}. Flipping ${G.and(G.list(s.best))} instead saves ${s.cost.toFixed(1)} ${s.cost.toFixed(1) === '1.0' ? 'point' : 'points'} on average.`
+}
 function flip() {
-  const set = chosen; if (state !== 'pick' || !G.flip(game, set)) return; if (game.ended) finishTurn(); save(); state = 'flip'; chosen = 0; cursor = 0
+  const set = chosen; if (state !== 'pick') return; if (G.total(set) === rolledSum()) weigh(set); if (!G.flip(game, set)) return; if (game.ended) finishTurn(); save(); state = 'flip'; chosen = 0; cursor = 0
   G.list(set).forEach((n, i) => { drop(n, i * .1) }); if (!cpu()) say(''); refresh()
   const long = .42 + G.list(set).length * .1
   if (game.ended) later(long + .35, shut); else later(long, () => ready())
@@ -1397,6 +1410,7 @@ function result() {
     $('#copy').hidden = true; const n = w.map(i => game.players[i].name), bot = w.length === 1 && game.players[w[0]].cpu; $('#ot').textContent = w.length > 1 ? `${G.and(n)} share the win` : n[0] === 'You' ? 'You win' : `${n[0]} wins`
     $('#overSay').textContent = bot ? `“${G.player(bot).say.good}”` : 'Lowest total wins.'; $('#over .sheet').innerHTML = sheet()
   }
+  $('#lesson').textContent = lesson(); $('#lesson').hidden = !$('#lesson').textContent
   sound.tune(solo ? (s < 12 ? [523, 659, 784] : [523, 587]) : w.some(i => !game.players[i].cpu) ? [523, 659, 784, 1047] : [587, 523, 440]); $$('dialog[open]').forEach(d => d.close()); $('#over').showModal()
 }
 function sheet() { // rounds across, players down
