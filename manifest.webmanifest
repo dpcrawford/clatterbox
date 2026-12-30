@@ -1,0 +1,31 @@
+{
+  "name": "Clatterbox",
+  "short_name": "Clatterbox",
+  "description": "Shut the Box, the old pub dice game. Throw the dice and flip down tiles that add up to your roll. Play alone, against the computer or with friends. Free, no sign-up.",
+  "id": "/clatterbox/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3e3c3",
+  "theme_color": "#f3e3c3",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
